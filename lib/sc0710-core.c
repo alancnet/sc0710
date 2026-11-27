@@ -491,7 +491,7 @@ static int sc0710_proc_state_show(struct seq_file *m, void *v)
 				dev->interlaced ? 'i' : 'p',
 				dev->pixelLineH, dev->pixelLineV);
 			if (dev->fmt) {
-				u32 fsz = sc0710_framesize(dev, dev->fmt);
+				u32 fsz = sc0710_wire_framesize(dev, dev->fmt);
 
 				seq_printf(m, "   framesize: %d\n", fsz);
 				/* Sustained host-write rate this format demands.

@@ -760,6 +760,42 @@ static inline u32 sc0710_framesize(const struct sc0710_dev *dev,
 	return fmt ? fmt->width * dev->pixfmt->bpp * fmt->height : 0;
 }
 
+/* Experimental MK.2 10-bit capture (hdr10/NOTES.md). The Windows MK.2 driver
+ * (1.1.0.195, SC0710_HwStartVideoDMA) picks one of two 10-bit wire layouts by
+ * pixel rate: mode 1 = 4:2:0 in 16-bit samples, rows Y,Y,CbCr (w*h*3 bytes),
+ * mode 2 = the same rows packed 10-bit, 4 samples in 5 bytes (w*h*15/8) above
+ * 265420800 pixels/s (4K60). Both run C8 = height*3/2. tenbit=1 programs that
+ * and hands the raw wire bytes to V4L2 clients unconverted. */
+extern int tenbit;
+extern unsigned int tenbit_d0;
+#define SC0710_TENBIT_M2_RATE 265420800ULL
+
+static inline u32 sc0710_tenbit_mode(const struct sc0710_dev *dev,
+	const struct sc0710_format *fmt)
+{
+	u64 rate;
+
+	if (!tenbit || !fmt || fmt->interlaced ||
+	    dev->board != SC0710_BOARD_ELGATEO_4KP60_MK2)
+		return 0;
+	if (tenbit == 2 || tenbit == 3)	/* force a mode (experiments) */
+		return tenbit - 1;
+	rate = (u64)fmt->width * fmt->height * fmt->fpsX100;
+	return rate > SC0710_TENBIT_M2_RATE * 100 ? 2 : 1;
+}
+
+/* Bytes the DMA engine writes per frame (differs from the V4L2 sizeimage
+ * only in 10-bit mode). */
+static inline u32 sc0710_wire_framesize(const struct sc0710_dev *dev,
+	const struct sc0710_format *fmt)
+{
+	switch (sc0710_tenbit_mode(dev, fmt)) {
+	case 1: return fmt->width * fmt->height * 3;
+	case 2: return fmt->width * fmt->height / 8 * 15;
+	}
+	return sc0710_framesize(dev, fmt);
+}
+
 static inline bool sc0710_clp_demux(const struct sc0710_dev *dev)
 {
 	return dev->board == SC0710_BOARD_ELGATO_CAMLINK_PRO && clp_demux;

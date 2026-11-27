@@ -58,6 +58,13 @@ MODULE_PARM_DESC(force_quantization, "Force quantization: 0=auto, 1=limited, 2=f
 /* Windows CustomAnalogVideoNativeColorDeepProperty:
  * 0 = 8-bit preference, 1 = request 10-bit from MCU, 2 = AUTO (when HDMI HDR).
  */
+int tenbit;
+module_param(tenbit, int, 0444);
+MODULE_PARM_DESC(tenbit, "EXPERIMENTAL MK.2 10-bit raw capture: 0=off, 1=mode by pixel rate, 2=force mode 1 (16-bit 4:2:0), 3=force mode 2 (packed 10-bit 4:2:0). Delivers raw wire bytes");
+unsigned int tenbit_d0;
+module_param(tenbit_d0, uint, 0444);
+MODULE_PARM_DESC(tenbit_d0, "EXPERIMENTAL: BAR0 0xD0 value for tenbit (0 = Windows MK.2 table)");
+
 int color_deep = 2;
 module_param(color_deep, int, 0644);
 MODULE_PARM_DESC(color_deep, "MCU color depth prefer: 0=8-bit, 1=10-bit request, 2=auto");

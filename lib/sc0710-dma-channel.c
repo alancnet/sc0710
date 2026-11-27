@@ -919,7 +919,8 @@ static void sc0710_dma_dequeue_video(struct sc0710_dma_channel *ch,
 	const u8 *woven_frame = NULL;
 	u8 *tm_frame = NULL;
 	/* Host tonemap on both YUYV and BGR24 (preview LUT; no gamut convert). */
-	int want_tm = sc0710_want_sw_tonemap(dev);
+	int want_tm = sc0710_want_sw_tonemap(dev) &&
+		!sc0710_tenbit_mode(dev, READ_ONCE(dev->fmt));
 	u32 streak_required = dma_resync_tear_streak_required ?
 		dma_resync_tear_streak_required : 1;
 
@@ -1001,6 +1002,7 @@ static void sc0710_dma_dequeue_video(struct sc0710_dma_channel *ch,
 	 */
 	if (ch->tear_validation_frames_left > 0) {
 		if (dev->pixfmt->tear_ok &&
+		    !sc0710_tenbit_mode(dev, READ_ONCE(dev->fmt)) &&
 		    dev->frame_staging_buf &&
 		    dev->frame_staging_size >= source_framesize) {
 			int gathered = sc0710_dma_chain_dq_to_ptr(ch, chain,
@@ -1691,7 +1693,7 @@ int sc0710_dma_channel_service(struct sc0710_dma_channel *ch)
 	}
 
 	cached_fmt = READ_ONCE(dev->fmt);
-	cached_framesize = sc0710_framesize(dev, cached_fmt);
+	cached_framesize = sc0710_wire_framesize(dev, cached_fmt);
 	cached_width = cached_fmt ? cached_fmt->width : 0;
 	cached_height = cached_fmt ? cached_fmt->height : 0;
 	cached_interlaced = cached_fmt ? cached_fmt->interlaced : 0;
@@ -2086,7 +2088,7 @@ int sc0710_dma_channel_resize(struct sc0710_dev *dev, u32 nr, enum sc0710_channe
 	sc0710_clp_conveyor_free(ch);
 
 	printk(KERN_INFO "%s channel %d resized for framesize %d\n",
-		dev->name, nr, sc0710_framesize(dev, dev->fmt));
+		dev->name, nr, sc0710_wire_framesize(dev, dev->fmt));
 
 	/* Cam Link Pro video: the conveyor transport replaces the whole-frame
 	 * chains entirely. Its descriptor ring lives in a page table sized
@@ -2125,7 +2127,7 @@ int sc0710_dma_channel_resize(struct sc0710_dev *dev, u32 nr, enum sc0710_channe
 		 * size, which could be much larger or smaller than any previous allocation.
 		 * Video transfers vary and need adjustment.
 		 */
-		ch->buf_size = sc0710_framesize(dev, dev->fmt);
+		ch->buf_size = sc0710_wire_framesize(dev, dev->fmt);
 		if (sc0710_debug_mode)
 			printk("Resizing channel for size %d\n", ch->buf_size);
 	} else

@@ -96,6 +96,8 @@ void sc0710_program_pipeline_regs(struct sc0710_dev *dev)
 {
 	u32 c8 = dev->fmt ? dev->fmt->height : 0x438;
 	u32 d0 = dev->pixfmt->pipeline_d0;
+	u32 m = sc0710_tenbit_mode(dev, dev->fmt);
+	u32 pulse = 0x4300;
 
 	/* Cam Link Pro: bit 0x80 bypasses the FPGA's horizontal half-scaler.
 	 * It changes the wire payload from 1920 to native 3840 bytes per line.
@@ -103,6 +105,16 @@ void sc0710_program_pipeline_regs(struct sc0710_dev *dev)
 	 * been mapped. */
 	if (dev->board == SC0710_BOARD_ELGATO_CAMLINK_PRO)
 		d0 = sc0710_clp_native_4k(dev) ? 0x4180 : 0x4100;
+
+	if (m) {
+		c8 = c8 * 3 / 2;
+		d0 = tenbit_d0 ? tenbit_d0 : (m == 2 ? 0x0520 : 0x0920);
+		pulse = d0 | 0x200;
+		printk(KERN_INFO "%s: tenbit mode %u: C8 %08x->%08x D0 %08x->%08x (pulse %08x) CC %08x DC %08x\n",
+		       dev->name, m, sc_read(dev, 0, BAR0_00C8), c8,
+		       sc_read(dev, 0, BAR0_00D0), d0, pulse,
+		       sc_read(dev, 0, 0xCC), sc_read(dev, 0, BAR0_00DC));
+	}
 
 	sc_write(dev, 0, BAR0_00C8, c8);
 
@@ -113,7 +125,7 @@ void sc0710_program_pipeline_regs(struct sc0710_dev *dev)
 	sc_write(dev, 0, 0xCC, 0x00000000);
 	if (dev->board != SC0710_BOARD_ELGATEO_4KP)
 		sc_write(dev, 0, BAR0_00DC, 0x00000000);
-	sc_write(dev, 0, BAR0_00D0, 0x4300);
+	sc_write(dev, 0, BAR0_00D0, pulse);
 	sc_write(dev, 0, BAR0_00D0, d0);
 
 	if (dev->board == SC0710_BOARD_ELGATEO_4KP)
