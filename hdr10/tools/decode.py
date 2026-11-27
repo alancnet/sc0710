@@ -3,7 +3,7 @@
 statistics; optionally write a tonemapped WebP preview.
 
 usage: decode.py KIND FILE [--w 3840 --h 2160 --frame 0 --webp out.webp]
-KIND: yuyv | m1 (rows Y,Y,CbCr, 16-bit LE) | m2 (rows Y,Y,CbCr, packed 10-bit)
+KIND: yuyv | p010 | m1 (rows Y,Y,CbCr, 16-bit LE) | m2 (rows Y,Y,CbCr, packed 10-bit)
 """
 import argparse, sys
 import numpy as np
@@ -20,7 +20,7 @@ def unpack10(buf):
 
 
 def frame_bytes(kind, w, h):
-    return {'yuyv': w * h * 2, 'm1': w * h * 3, 'm2': w * h * 15 // 8}[kind]
+    return {'yuyv': w * h * 2, 'p010': w * h * 3, 'm1': w * h * 3, 'm2': w * h * 15 // 8}[kind]
 
 
 def decode(kind, raw, w, h):
@@ -31,6 +31,10 @@ def decode(kind, raw, w, h):
         Y[:, 0::2] = a[:, :, 0]
         Y[:, 1::2] = a[:, :, 2]
         return Y, a[:, :, 1], a[:, :, 3]
+    if kind == 'p010':
+        a = np.frombuffer(raw, '<u2').astype(np.float32) / 64
+        C = a[w * h:].reshape(h // 2, w)
+        return a[:w * h].reshape(h, w), C[:, 0::2], C[:, 1::2]
     if kind == 'm1':
         rows = np.frombuffer(raw, '<u2').reshape(h // 2, 3, w)
         Y = rows[:, 0:2, :].reshape(h, w).astype(np.float32) / 64
