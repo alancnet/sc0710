@@ -752,17 +752,18 @@ static inline u32 sc0710_bpp(const struct sc0710_dev *dev)
 	return dev->pixfmt->bpp;
 }
 
-/* Frame size of fmt under the selected pixel format, computed live so a
- * format change while a signal is locked (which does not re-detect timing)
- * can't leave the DMA sizing stale. 0 when fmt is NULL. Callers racing the
- * HDMI thread must pass their own snapshot of dev->fmt, not dev->fmt
- * itself: dev->pixfmt only changes while idle, dev->fmt does not. */
+/* V4L2 sizeimage of a w x h frame in format pf. */
 static inline u32 sc0710_pixfmt_sizeimage(const struct sc0710_pixfmt *pf,
 	u32 w, u32 h)
 {
 	return pf->p010 ? w * h * 3 : w * pf->bpp * h;
 }
 
+/* Frame size of fmt under the selected pixel format, computed live so a
+ * format change while a signal is locked (which does not re-detect timing)
+ * can't leave the DMA sizing stale. 0 when fmt is NULL. Callers racing the
+ * HDMI thread must pass their own snapshot of dev->fmt, not dev->fmt
+ * itself: dev->pixfmt only changes while idle, dev->fmt does not. */
 static inline u32 sc0710_framesize(const struct sc0710_dev *dev,
 	const struct sc0710_format *fmt)
 {
@@ -867,8 +868,6 @@ void sc0710_sync_hdr_deliver_all(void);
 void sc0710_yuyv8_sw_tonemap(u8 *yuyv, u32 w, u32 h);
 void sc0710_bgr24_sw_tonemap(u8 *bgr, u32 w, u32 h);
 void sc0710_sw_tonemap_frame(u8 *buf, u32 w, u32 h, bool rgb);
-void sc0710_run_striped(void (*fn)(void *ctx, u32 r0, u32 r1), void *ctx,
-	u32 rows);
 void sc0710_p010_convert(u8 *dst, const u8 *src, u32 w, u32 h, bool packed);
 bool sc0710_tonemaps_pixfmt(struct sc0710_dev *dev,
 	const struct sc0710_pixfmt *pf);

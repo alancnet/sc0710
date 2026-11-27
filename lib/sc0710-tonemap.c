@@ -338,11 +338,11 @@ void sc0710_yuyv8_sw_tonemap(u8 *yuyv, u32 w, u32 h)
  * Parallel frame driver.
  *
  * The tonemaps and the P010 conversion work row by row, so a frame can be
- * cut into horizontal stripes of whole rows and processed independently. A fixed set
- * of work items on an unbound, high-priority workqueue plus the calling
- * thread claim stripes from a shared counter; the caller always takes part
- * and only returns once every worker is idle again (cancel_work_sync drops
- * a work item that never got to run, and waits for one that did). So:
+ * cut into horizontal stripes of whole rows and processed independently.
+ * A fixed set of work items on an unbound, high-priority workqueue plus the
+ * calling thread claim stripes from a shared counter; the caller always takes
+ * part and only returns once every worker is idle again (cancel_work_sync
+ * drops a work item that never got to run, and waits for one that did). So:
  *   - nothing is allocated per frame (work items and job are static),
  *   - a slow or starved worker can never stall the frame, the caller just
  *     claims its stripes,
@@ -394,7 +394,7 @@ static void sc0710_tm_work_fn(struct work_struct *work)
 }
 
 /* Run fn over rows [0, rows) in stripes, on the workers and the caller. */
-void sc0710_run_striped(void (*fn)(void *ctx, u32 r0, u32 r1), void *ctx,
+static void sc0710_run_striped(void (*fn)(void *ctx, u32 r0, u32 r1), void *ctx,
 	u32 rows)
 {
 	int threads = tm_threads > 0 ? tm_threads :
