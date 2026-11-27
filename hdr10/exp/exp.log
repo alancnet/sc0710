@@ -1,0 +1,209 @@
+2026-11-27 00:05:13 === session start; stopping OBS (pid 134003) ===
+2026-11-27 00:05:14 OBS exited
+2026-11-27 00:05:18 ref: hdr_bgr24=0 sw_tonemap=0 (runtime, current culvert-perf module)
+2026-11-27 00:05:20 capture ref8_yuyv: start (YUYV x3)
+		VIDIOC_CREATE_BUFS returned -1 (Inappropriate ioctl for device)
+<<<<<<
+2026-11-27 00:05:20 capture ref8_yuyv: rc=0 size=49766400
+[ 5573.878933] sc0710_dma_channels_stop()
+[ 5575.684828] sc0710_dma_channels_resize()
+[ 5575.686632] sc0710[0] channel 0 resized for framesize 16588800
+[ 6050.543323] sc0710_dma_channels_stop()
+[ 6050.556104] sc0710_dma_channels_resize()
+[ 6050.557542] sc0710[0] channel 0 resized for framesize 16588800
+[ 6215.137791] sc0710_dma_channels_stop()
+[ 6219.417163] sc0710[0]: HDR pipe → raw (YUYV)
+[ 6219.417168] sc0710[0]: SOURCE_CHANGE event queued for input mask 0xf
+[ 6221.449490] sc0710_dma_channels_resize()
+[ 6221.450699] sc0710[0] channel 0 resized for framesize 16588800
+[ 6221.574832] sc0710_dma_channels_stop()
+sc0710[0]
+         irq: delivered 116129, missed 0, completions 116124, status 00000045
+         fmt: 00000000ec85f63b
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 16588800
+  req bytes/s: 995328000 (995 MB/s, YUYV @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=2 active_10bit=1 deliver=YUYV mode=sdr
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:05:56 stop audio + rmmod
+2026-11-27 00:05:57 rmmod ok
+2026-11-27 00:05:57 insmod ~/work/hdr-10bit/sc0710/build/sc0710.ko tenbit=1
+2026-11-27 00:05:57 insmod ok
+2026-11-27 00:06:00 locked, wire framesize 15552000
+[ 6258.775986] sc0710[0]: subsystem: 1cfa:000e, board: Elgato 4K60 Pro MK.2 [card=1,autodetected]
+[ 6258.776075] sc0710[0]: interrupt-driven DMA service: MSI, irq 81
+[ 6258.776081] sc0710 device at 0000:06:00.0
+[ 6258.776082] sc0710 page-size 4096 bytes
+[ 6258.881243] sc0710[0]: EDID source set to internal
+[ 6258.883281] sc0710[0]: color_deep MCU sub 0x00: 5f -> 2f (8-bit prefer, SDR bits)
+[ 6258.883284] sc0710[0]: color_deep: bouncing HPD via EDID source reselect
+[ 6258.985256] sc0710[0]: EDID source set to internal
+[ 6258.985907] sc0710[0]: HDR tonemap LUT via sysfs hdr_tonemap (1024 bytes)
+[ 6258.985910] sc0710[0]: color_deep via sysfs (0=8bit 1=10bit 2=auto)
+[ 6261.436015] sc0710: No FPS Hint -> Pick 3840x2160p60
+[ 6261.436021] sc0710[0]: Detected timing 4400x2250 -> format: 3840x2160p60
+[ 6261.438283] sc0710[0]: color_deep MCU sub 0x00: 2f -> 5f (10-bit prefer, HDR bits)
+[ 6261.438288] sc0710[0]: color_deep: bouncing HPD via EDID source reselect
+[ 6261.545271] sc0710[0]: EDID source set to internal
+[ 6261.545447] sc0710[0]: hw_tonemap MCU 0x11=0 (off)
+[ 6261.545450] sc0710[0]: HDR pipe → raw (YUYV)
+[ 6261.545454] sc0710[0]: Resynchronizing DMA frames
+[ 6261.545456] sc0710[0]: No streaming clients, skipping DMA start
+[ 6261.545459] sc0710[0]: SOURCE_CHANGE event queued for input mask 0xf
+sc0710[0]
+         irq: delivered 0, missed 0, completions 0, status 00000000
+         fmt: 00000000674a45a4
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 15552000
+  req bytes/s: 933120000 (933 MB/s, YUYV @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=2 active_10bit=1 deliver=YUYV mode=sdr
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:06:04 EXP1: tenbit mode 2 (D0=0x0520 C8=0xCA8) 4K60 YUYV buffers
+2026-11-27 00:06:04 capture exp1_m2: start (YUYV x4)
+		VIDIOC_CREATE_BUFS returned -1 (Inappropriate ioctl for device)
+<<<<<<<
+2026-11-27 00:06:04 capture exp1_m2: rc=0 size=62208000
+[ 6261.438288] sc0710[0]: color_deep: bouncing HPD via EDID source reselect
+[ 6261.545271] sc0710[0]: EDID source set to internal
+[ 6261.545447] sc0710[0]: hw_tonemap MCU 0x11=0 (off)
+[ 6261.545450] sc0710[0]: HDR pipe → raw (YUYV)
+[ 6261.545454] sc0710[0]: Resynchronizing DMA frames
+[ 6261.545456] sc0710[0]: No streaming clients, skipping DMA start
+[ 6261.545459] sc0710[0]: SOURCE_CHANGE event queued for input mask 0xf
+[ 6265.471516] sc0710: Generated status frames from hybrid-optimized data
+[ 6265.471521] sc0710_dma_channels_resize()
+[ 6265.471693] sc0710[0] channel 0 resized for framesize 15552000
+[ 6265.481890] sc0710[0]: tenbit mode 2: C8 00000870->00000ca8 D0 00004100->00000520 (pulse 00000720) CC 00000000 DC 00001050
+[ 6265.629604] sc0710_dma_channels_stop()
+sc0710[0]
+         irq: delivered 14, missed 0, completions 13, status 00000045
+         fmt: 00000000674a45a4
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 15552000
+  req bytes/s: 933120000 (933 MB/s, YUYV @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=2 active_10bit=1 deliver=YUYV mode=sdr
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:06:36 EXP1 result: mode 2 OK (647 Y levels, low2 uniform, picture correct)
+2026-11-27 00:06:36 rmmod ok
+2026-11-27 00:06:36 insmod tenbit=2 ok
+2026-11-27 00:06:39 locked, wire framesize 24883200
+2026-11-27 00:06:39 EXP2: tenbit mode 1 forced at 4K60 (D0=0x0920 C8=0xCA8), BGR3 buffers
+2026-11-27 00:06:39 capture exp2_m1: start (BGR3 x4)
+		VIDIOC_CREATE_BUFS returned -1 (Inappropriate ioctl for device)
+<<<<<<<
+2026-11-27 00:06:39 capture exp2_m1: rc=0 size=99532800
+[ 6300.030147] sc0710[0]: color_deep: bouncing HPD via EDID source reselect
+[ 6300.137183] sc0710[0]: EDID source set to internal
+[ 6300.137354] sc0710[0]: hw_tonemap MCU 0x11=0 (off)
+[ 6300.137358] sc0710[0]: HDR pipe → raw (YUYV)
+[ 6300.137361] sc0710[0]: Resynchronizing DMA frames
+[ 6300.137363] sc0710[0]: No streaming clients, skipping DMA start
+[ 6300.137366] sc0710[0]: SOURCE_CHANGE event queued for input mask 0xf
+[ 6300.696356] sc0710: Generated status frames from hybrid-optimized data
+[ 6300.696361] sc0710_dma_channels_resize()
+[ 6300.696621] sc0710[0] channel 0 resized for framesize 24883200
+[ 6300.711702] sc0710[0]: tenbit mode 1: C8 00000ca8->00000ca8 D0 00000520->00000920 (pulse 00000b20) CC 00000000 DC 00001050
+[ 6300.867535] sc0710_dma_channels_stop()
+sc0710[0]
+         irq: delivered 17, missed 0, completions 16, status 00000045
+         fmt: 00000000674a45a4
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 24883200
+  req bytes/s: 1492992000 (1492 MB/s, BGR3 @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=2 active_10bit=1 deliver=BGR24 mode=sdr
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:06:58 EXP2 result: mode 1 OK (P010-style MSB-aligned words, 677 Y levels)
+2026-11-27 00:06:58 color_deep=0 set
+[ 6300.137366] sc0710[0]: SOURCE_CHANGE event queued for input mask 0xf
+[ 6300.696356] sc0710: Generated status frames from hybrid-optimized data
+[ 6300.696361] sc0710_dma_channels_resize()
+[ 6300.696621] sc0710[0] channel 0 resized for framesize 24883200
+[ 6300.711702] sc0710[0]: tenbit mode 1: C8 00000ca8->00000ca8 D0 00000520->00000920 (pulse 00000b20) CC 00000000 DC 00001050
+[ 6300.867535] sc0710_dma_channels_stop()
+2026-11-27 00:07:04 capture exp3_m1_cd0: start (BGR3 x4)
+		VIDIOC_CREATE_BUFS returned -1 (Inappropriate ioctl for device)
+<<<<<<<
+2026-11-27 00:07:04 capture exp3_m1_cd0: rc=0 size=99532800
+[ 6300.137361] sc0710[0]: Resynchronizing DMA frames
+[ 6300.137363] sc0710[0]: No streaming clients, skipping DMA start
+[ 6300.137366] sc0710[0]: SOURCE_CHANGE event queued for input mask 0xf
+[ 6300.696356] sc0710: Generated status frames from hybrid-optimized data
+[ 6300.696361] sc0710_dma_channels_resize()
+[ 6300.696621] sc0710[0] channel 0 resized for framesize 24883200
+[ 6300.711702] sc0710[0]: tenbit mode 1: C8 00000ca8->00000ca8 D0 00000520->00000920 (pulse 00000b20) CC 00000000 DC 00001050
+[ 6300.867535] sc0710_dma_channels_stop()
+[ 6325.454084] sc0710_dma_channels_resize()
+[ 6325.456148] sc0710[0] channel 0 resized for framesize 24883200
+[ 6325.471217] sc0710[0]: tenbit mode 1: C8 00000ca8->00000ca8 D0 00000920->00000920 (pulse 00000b20) CC 00000000 DC 00001050
+[ 6325.628142] sc0710_dma_channels_stop()
+sc0710[0]
+         irq: delivered 33, missed 0, completions 30, status 00000045
+         fmt: 00000000674a45a4
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 24883200
+  req bytes/s: 1492992000 (1492 MB/s, BGR3 @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=2 active_10bit=1 deliver=BGR24 mode=sdr
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:07:14 device color_deep=0
+[ 6300.867535] sc0710_dma_channels_stop()
+[ 6325.454084] sc0710_dma_channels_resize()
+[ 6325.456148] sc0710[0] channel 0 resized for framesize 24883200
+[ 6325.471217] sc0710[0]: tenbit mode 1: C8 00000ca8->00000ca8 D0 00000920->00000920 (pulse 00000b20) CC 00000000 DC 00001050
+[ 6325.628142] sc0710_dma_channels_stop()
+[ 6335.447978] sc0710[0]: color_deep MCU sub 0x00: 5f -> 1f (8-bit prefer, HDR bits)
+[ 6335.447983] sc0710[0]: color_deep: bouncing HPD via EDID source reselect
+[ 6335.552952] sc0710[0]: EDID source set to internal
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+  color_deep: prefer=0 active_10bit=0 deliver=BGR24 mode=sdr
+2026-11-27 00:07:22 capture exp3b_m1_cd0: start (BGR3 x4)
+		VIDIOC_CREATE_BUFS returned -1 (Inappropriate ioctl for device)
+<<<<<<<
+2026-11-27 00:07:22 capture exp3b_m1_cd0: rc=0 size=99532800
+[ 6300.867535] sc0710_dma_channels_stop()
+[ 6325.454084] sc0710_dma_channels_resize()
+[ 6325.456148] sc0710[0] channel 0 resized for framesize 24883200
+[ 6325.471217] sc0710[0]: tenbit mode 1: C8 00000ca8->00000ca8 D0 00000920->00000920 (pulse 00000b20) CC 00000000 DC 00001050
+[ 6325.628142] sc0710_dma_channels_stop()
+[ 6335.447978] sc0710[0]: color_deep MCU sub 0x00: 5f -> 1f (8-bit prefer, HDR bits)
+[ 6335.447983] sc0710[0]: color_deep: bouncing HPD via EDID source reselect
+[ 6335.552952] sc0710[0]: EDID source set to internal
+[ 6343.641302] sc0710_dma_channels_resize()
+[ 6343.643197] sc0710[0] channel 0 resized for framesize 24883200
+[ 6343.657825] sc0710[0]: tenbit mode 1: C8 00000ca8->00000ca8 D0 00000920->00000920 (pulse 00000b20) CC 00000000 DC 00001050
+[ 6343.802017] sc0710_dma_channels_stop()
+sc0710[0]
+         irq: delivered 49, missed 0, completions 44, status 00000045
+         fmt: 00000000674a45a4
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 24883200
+  req bytes/s: 1492992000 (1492 MB/s, BGR3 @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=0 active_10bit=0 deliver=BGR24 mode=sdr
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:07:40 EXP3: color_deep=0 control still 10-bit (HDMI 4K60 HDR is YCbCr 4:2:2 = 12-bit container, expected)
+2026-11-27 00:07:40 rmmod test module ok
+2026-11-27 00:07:41 modprobe sc0710 (DKMS) ok
+2026-11-27 00:07:45 params identical to before

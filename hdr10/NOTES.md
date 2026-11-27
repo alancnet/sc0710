@@ -142,9 +142,57 @@ Success signature: DMA completes frames at the new size; luma rows decode to
 bits match the 8-bit YUYV capture of the same scene; HDR PQ code values (e.g.
 SDR-white UI around 10-bit 500-600).
 
-## 5. Log
+## 5. Live results (2026-11-27, Switch 2 at 3840x2160p60 HDR10)
+
+**Found: the switch is BAR0 0xD0 (format) + 0xC8 (line count), exactly as in
+the Windows MK.2 driver. No new MCU writes are needed.** The branch adds a
+load-time `tenbit` module parameter (commit fe93c15) that programs it.
+
+Exact writes (stream start, replacing the YUYV values; GO = D0|1 afterwards as
+before):
+
+| Mode | C8 | D0 | D0 pulse | CC | DC | DMA bytes/frame at 2160p |
+|---|---|---|---|---|---|---|
+| m=2 packed 10-bit 4:2:0 (Windows uses it at 4K60) | 0x0CA8 (h·3/2) | **0x0520** | 0x0720 | 0 | 0 | 15 552 000 (933 MB/s) |
+| m=1 16-bit 4:2:0 (Windows: ≤ 4K30 / 1440p60 / 1080p60) | 0x0CA8 | **0x0920** | 0x0B20 | 0 | 0 | 24 883 200 (1.49 GB/s) |
+| (old) YUYV 8-bit | 0x0870 | 0x4100 | 0x4300 | 0 | 0 | 16 588 800 |
+
+Register values read before the first write (driver printk):
+`C8 0x870, D0 0x4100, CC 0, DC 0x1050`.
+
+| Exp | Setup | Result |
+|---|---|---|
+| ref | culvert-perf module, sw_tonemap=0, YUYV | 8-bit: 159 Y levels, low 2 bits always 0 |
+| 1 | `tenbit=1` → m=2, D0=0x0520 | 4 frames × 15 552 000 B, no errors. Y 647 levels, low 2 bits 25/25/25/25 %, correct picture and chroma alignment |
+| 2 | `tenbit=2` (force m=1 at 4K60), D0=0x0920, BGR3 buffers | 4 × 24 883 200 B. Words MSB-aligned (low 6 bits 0 = P010), Y 677 levels, correct picture |
+| 3 | m=1 + device sysfs `color_deep=0` (MCU 8-bit prefer) | still 10-bit (701 levels). Expected: HDMI 2.0 4K60 HDR is YCbCr 4:2:2, a 12-bit container independent of deep-color mode, so this control cannot discriminate at 4K60 |
+
+Wire layouts confirmed: per pair of picture rows, three DMA rows
+`Y(row 2k), Y(row 2k+1), CbCr(interleaved, Cb first)`; m=2 rows are w·5/4 bytes
+of 10-bit samples packed 4-in-5 bytes LSB first; m=1 rows are w·2 bytes of
+16-bit LE samples MSB-aligned. Decoder: `hdr10/tools/decode.py`. No hangs, no
+DMA errors; the driver was restored to the culvert-perf DKMS module (same
+srcversion and parameters) and OBS restarted.
+
+## 6. Next (Phase 2)
+
+- Real V4L2 format: `V4L2_PIX_FMT_P010` row (bytesperline 2w, sizeimage
+  w·h·3), D0/C8 from the mode rule; m=1 → de-interleave rows into Y and UV
+  planes (memcpy per row), m=2 → unpack 4-in-5 into MSB-aligned 16-bit (≈1.5 GB/s
+  of output at 4K60; reuse the culvert-perf multicore worker). Mode 2 also
+  lowers the PCIe load below today's YUYV (933 vs 995 MB/s).
+- Exclude it from tonemap/tear/weave; colorimetry BT.2020/PQ/limited.
+- Optional: expose m=2 raw as a vendor fourcc to skip the kernel unpack.
+- OBS linux-v4l2: P010 mapping + colorimetry (feasibility REPORT §2.4).
+
+## 7. Log
 
 - 2026-11-26/27: MK.2 driver fetched from the Microsoft Update Catalog; Ghidra
   installed (pacman, new packages only; rizin removed again because the
   partial `-Sy` left it linked against a newer libcrypto). Static analysis
   above. No card access, no module loads.
+- 2026-11-27 00:05–00:08: live session (go-ahead given). OBS closed, 8-bit
+  reference, PipeWire stack stopped (it holds the card's ALSA device), test
+  module loaded with tenbit=1, then tenbit=2, color_deep control; restored
+  DKMS module, PipeWire, OBS (native Wayland). Full log `hdr10/exp/exp.log`,
+  raw dumps in `~/work/hdr-10bit/caps/` (not committed, ~500 MB).
