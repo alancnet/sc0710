@@ -562,10 +562,10 @@ struct sc0710_format
 
 /* A selectable capture pixel format: everything the driver forks on per
  * format lives in this row, so adding a format is one table entry.
- * Packed formats only; a planar format (NV12) needs its own sizing. */
+ * Packed formats, plus P010 with its own sizing (sc0710_pixfmt_sizeimage). */
 struct sc0710_pixfmt {
 	u32  fourcc;
-	u32  bpp;         /* Bytes per pixel */
+	u32  bpp;         /* Bytes per pixel (of the luma plane for P010) */
 	u32  pipeline_d0; /* BAR0 0xD0 capture-format selector value */
 	/* Full-range RGB output: colorimetry reports sRGB (the detected YCbCr
 	 * colorimetry does not describe it), and black is all-zero bytes. */
@@ -574,6 +574,9 @@ struct sc0710_pixfmt {
 	bool weave_ok;
 	/* The horizontal-tear detector understands this memory layout. */
 	bool tear_ok;
+	/* MK.2 only: 10-bit 4:2:0, converted on the host from the card's
+	 * 10-bit wire layout (sc0710_p010_convert). Never tonemapped. */
+	bool p010;
 };
 
 extern const struct sc0710_pixfmt sc0710_pixfmts[];
@@ -754,45 +757,34 @@ static inline u32 sc0710_bpp(const struct sc0710_dev *dev)
  * can't leave the DMA sizing stale. 0 when fmt is NULL. Callers racing the
  * HDMI thread must pass their own snapshot of dev->fmt, not dev->fmt
  * itself: dev->pixfmt only changes while idle, dev->fmt does not. */
+static inline u32 sc0710_pixfmt_sizeimage(const struct sc0710_pixfmt *pf,
+	u32 w, u32 h)
+{
+	return pf->p010 ? w * h * 3 : w * pf->bpp * h;
+}
+
 static inline u32 sc0710_framesize(const struct sc0710_dev *dev,
 	const struct sc0710_format *fmt)
 {
-	return fmt ? fmt->width * dev->pixfmt->bpp * fmt->height : 0;
+	return fmt ? sc0710_pixfmt_sizeimage(dev->pixfmt, fmt->width, fmt->height) : 0;
 }
 
-/* Experimental MK.2 10-bit capture (hdr10/NOTES.md). The Windows MK.2 driver
- * (1.1.0.195, SC0710_HwStartVideoDMA) picks one of two 10-bit wire layouts by
- * pixel rate: mode 1 = 4:2:0 in 16-bit samples, rows Y,Y,CbCr (w*h*3 bytes),
- * mode 2 = the same rows packed 10-bit, 4 samples in 5 bytes (w*h*15/8) above
- * 265420800 pixels/s (4K60). Both run C8 = height*3/2. tenbit=1 programs that
- * and hands the raw wire bytes to V4L2 clients unconverted. */
-extern int tenbit;
-extern unsigned int tenbit_d0;
-#define SC0710_TENBIT_M2_RATE 265420800ULL
-
-static inline u32 sc0710_tenbit_mode(const struct sc0710_dev *dev,
-	const struct sc0710_format *fmt)
+/* The MK.2's two 10-bit wire layouts, as its Windows driver picks them
+ * (SC0710_HwStartVideoDMA, see hdr10/NOTES.md): above 265420800 pixels/s
+ * (4K60) 10-bit samples packed 4 in 5 bytes, else 16-bit samples. Both send
+ * each pair of picture rows as three DMA rows: Y, Y, interleaved CbCr. */
+static inline bool sc0710_p010_packed(const struct sc0710_format *fmt)
 {
-	u64 rate;
-
-	if (!tenbit || !fmt || fmt->interlaced ||
-	    dev->board != SC0710_BOARD_ELGATEO_4KP60_MK2)
-		return 0;
-	if (tenbit == 2 || tenbit == 3)	/* force a mode (experiments) */
-		return tenbit - 1;
-	rate = (u64)fmt->width * fmt->height * fmt->fpsX100;
-	return rate > SC0710_TENBIT_M2_RATE * 100 ? 2 : 1;
+	return (u64)fmt->width * fmt->height * fmt->fpsX100 > 265420800ULL * 100;
 }
 
-/* Bytes the DMA engine writes per frame (differs from the V4L2 sizeimage
- * only in 10-bit mode). */
+/* Bytes the DMA engine writes per frame: the V4L2 frame size, except for
+ * P010's packed wire layout. */
 static inline u32 sc0710_wire_framesize(const struct sc0710_dev *dev,
 	const struct sc0710_format *fmt)
 {
-	switch (sc0710_tenbit_mode(dev, fmt)) {
-	case 1: return fmt->width * fmt->height * 3;
-	case 2: return fmt->width * fmt->height / 8 * 15;
-	}
+	if (fmt && dev->pixfmt->p010 && sc0710_p010_packed(fmt))
+		return fmt->width * fmt->height / 8 * 15;
 	return sc0710_framesize(dev, fmt);
 }
 
@@ -875,6 +867,11 @@ void sc0710_sync_hdr_deliver_all(void);
 void sc0710_yuyv8_sw_tonemap(u8 *yuyv, u32 w, u32 h);
 void sc0710_bgr24_sw_tonemap(u8 *bgr, u32 w, u32 h);
 void sc0710_sw_tonemap_frame(u8 *buf, u32 w, u32 h, bool rgb);
+void sc0710_run_striped(void (*fn)(void *ctx, u32 r0, u32 r1), void *ctx,
+	u32 rows);
+void sc0710_p010_convert(u8 *dst, const u8 *src, u32 w, u32 h, bool packed);
+bool sc0710_tonemaps_pixfmt(struct sc0710_dev *dev,
+	const struct sc0710_pixfmt *pf);
 int sc0710_tonemap_init(void);
 void sc0710_tonemap_exit(void);
 extern int color_deep; /* module_param in sc0710-video.c */

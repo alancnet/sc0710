@@ -919,8 +919,10 @@ static void sc0710_dma_dequeue_video(struct sc0710_dma_channel *ch,
 	const u8 *woven_frame = NULL;
 	u8 *tm_frame = NULL;
 	/* Host tonemap on both YUYV and BGR24 (preview LUT; no gamut convert). */
-	int want_tm = sc0710_want_sw_tonemap(dev) &&
-		!sc0710_tenbit_mode(dev, READ_ONCE(dev->fmt));
+	int want_tm = sc0710_want_sw_tonemap(dev);
+	bool p010 = dev->pixfmt->p010;
+	/* Bytes handed to clients: P010 is converted from the wire layout. */
+	u32 deliver_size = p010 ? source_w * source_h * 3 : source_framesize;
 	u32 streak_required = dma_resync_tear_streak_required ?
 		dma_resync_tear_streak_required : 1;
 
@@ -963,7 +965,8 @@ static void sc0710_dma_dequeue_video(struct sc0710_dma_channel *ch,
 	 * while holding spinlocks.  We size the buffer once here for
 	 * the tear-validation, interlaced weaving, and host tonemap paths.
 	 */
-	if ((cached_interlaced || ch->tear_validation_frames_left > 0 || want_tm) &&
+	if ((cached_interlaced || ch->tear_validation_frames_left > 0 || want_tm ||
+	     p010) &&
 	    (!dev->frame_staging_buf ||
 	     dev->frame_staging_size < source_framesize)) {
 		u8 *old = dev->frame_staging_buf;
@@ -980,14 +983,15 @@ static void sc0710_dma_dequeue_video(struct sc0710_dma_channel *ch,
 			vfree(old);
 	}
 
-	if (cached_interlaced &&
+	/* The weave buffer doubles as the P010 conversion output. */
+	if ((cached_interlaced || p010) &&
 	    (!dev->weave_staging_buf ||
-	     dev->weave_staging_size < source_framesize)) {
+	     dev->weave_staging_size < deliver_size)) {
 		u8 *old = dev->weave_staging_buf;
 
-		dev->weave_staging_buf = vzalloc(source_framesize);
+		dev->weave_staging_buf = vzalloc(deliver_size);
 		if (dev->weave_staging_buf) {
-			dev->weave_staging_size = source_framesize;
+			dev->weave_staging_size = deliver_size;
 		} else {
 			dev->weave_staging_size = 0;
 			printk_ratelimited(KERN_ERR "%s: Failed to allocate weave staging buffer (%u bytes)\n",
@@ -1002,7 +1006,6 @@ static void sc0710_dma_dequeue_video(struct sc0710_dma_channel *ch,
 	 */
 	if (ch->tear_validation_frames_left > 0) {
 		if (dev->pixfmt->tear_ok &&
-		    !sc0710_tenbit_mode(dev, READ_ONCE(dev->fmt)) &&
 		    dev->frame_staging_buf &&
 		    dev->frame_staging_size >= source_framesize) {
 			int gathered = sc0710_dma_chain_dq_to_ptr(ch, chain,
@@ -1092,6 +1095,22 @@ static void sc0710_dma_dequeue_video(struct sc0710_dma_channel *ch,
 						dev->pixfmt->rgb);
 	}
 
+	/* P010: unpack (or de-interleave) the 10-bit wire rows into the Y and
+	 * CbCr planes. The wire is smaller than P010 only when packed. */
+	if (p010) {
+		if (!frame_gathered && dev->frame_staging_buf &&
+		    dev->frame_staging_size >= source_framesize &&
+		    sc0710_dma_chain_dq_to_ptr(ch, chain, dev->frame_staging_buf,
+				source_framesize) == (int)source_framesize)
+			frame_gathered = 1;
+		if (!frame_gathered || !dev->weave_staging_buf ||
+		    dev->weave_staging_size < deliver_size)
+			return;
+		sc0710_p010_convert(dev->weave_staging_buf, dev->frame_staging_buf,
+			source_w, source_h, source_framesize < deliver_size);
+		woven_frame = dev->weave_staging_buf;
+	}
+
 	/* Broadcast frame to all streaming clients */
 	spin_lock_irqsave(&ch->client_list_lock, flags);
 	list_for_each_entry(client, &ch->client_list, list) {
@@ -1131,9 +1150,9 @@ static void sc0710_dma_dequeue_video(struct sc0710_dma_channel *ch,
 		}
 
 		if (src_frame) {
-			if (source_framesize <= buffer_size) {
-				memcpy(dst, src_frame, source_framesize);
-				vb2_set_plane_payload(&vb_buf->vb.vb2_buf, 0, source_framesize);
+			if (deliver_size <= buffer_size) {
+				memcpy(dst, src_frame, deliver_size);
+				vb2_set_plane_payload(&vb_buf->vb.vb2_buf, 0, deliver_size);
 			} else {
 				memcpy(dst, src_frame, buffer_size);
 				vb2_set_plane_payload(&vb_buf->vb.vb2_buf, 0, buffer_size);
@@ -1499,8 +1518,9 @@ static struct sc0710_client *sc0710_dma_zc_client(struct sc0710_dma_channel *ch,
 		return NULL;
 	if (ch->zc_stale_trip)
 		return NULL;
-	/* Host tonemap needs a gather/copy path; never DMA into client buffers. */
-	if (sc0710_want_sw_tonemap(ch->dev))
+	/* Host tonemap and P010 conversion need a gather/copy path; never DMA
+	 * into client buffers. */
+	if (sc0710_want_sw_tonemap(ch->dev) || ch->dev->pixfmt->p010)
 		return NULL;
 	if (cached_framesize == 0 || cached_interlaced)
 		return NULL;

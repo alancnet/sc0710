@@ -14,6 +14,12 @@
 #include <linux/cpumask.h>
 #include <linux/mutex.h>
 #include <linux/workqueue.h>
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/unaligned.h>
+#else
+#include <asm/unaligned.h>
+#endif
 #include "sc0710.h"
 #include "sc0710-tonemap-luts.h"
 
@@ -331,8 +337,8 @@ void sc0710_yuyv8_sw_tonemap(u8 *yuyv, u32 w, u32 h)
 /*
  * Parallel frame driver.
  *
- * Both tonemaps are pure per-pixel maps, so a frame can be cut into
- * horizontal stripes of whole rows and processed independently. A fixed set
+ * The tonemaps and the P010 conversion work row by row, so a frame can be
+ * cut into horizontal stripes of whole rows and processed independently. A fixed set
  * of work items on an unbound, high-priority workqueue plus the calling
  * thread claim stripes from a shared counter; the caller always takes part
  * and only returns once every worker is idle again (cancel_work_sync drops
@@ -358,12 +364,11 @@ static struct work_struct sc0710_tm_work[SC0710_TM_MAX_WORKERS];
 static DEFINE_MUTEX(sc0710_tm_lock);
 
 static struct {
-	u8 *buf;
-	u32 w;
-	u32 h;
+	void (*fn)(void *ctx, u32 r0, u32 r1);
+	void *ctx;
+	u32 rows;
 	u32 rows_per;
 	u32 nstripes;
-	bool rgb;
 	atomic_t next;
 } sc0710_tm_job;
 
@@ -372,23 +377,14 @@ static void sc0710_tm_run_stripes(void)
 	for (;;) {
 		u32 s = (u32)atomic_fetch_inc(&sc0710_tm_job.next);
 		u32 r0, r1;
-		size_t bpp;
 
 		if (s >= sc0710_tm_job.nstripes)
 			break;
 		r0 = s * sc0710_tm_job.rows_per;
-		r1 = min(r0 + sc0710_tm_job.rows_per, sc0710_tm_job.h);
+		r1 = min(r0 + sc0710_tm_job.rows_per, sc0710_tm_job.rows);
 		if (r0 >= r1)
 			break;
-		bpp = sc0710_tm_job.rgb ? 3 : 2;
-		if (sc0710_tm_job.rgb)
-			sc0710_bgr24_sw_tonemap(sc0710_tm_job.buf +
-				(size_t)r0 * sc0710_tm_job.w * bpp,
-				sc0710_tm_job.w, r1 - r0);
-		else
-			sc0710_yuyv8_sw_tonemap(sc0710_tm_job.buf +
-				(size_t)r0 * sc0710_tm_job.w * bpp,
-				sc0710_tm_job.w, r1 - r0);
+		sc0710_tm_job.fn(sc0710_tm_job.ctx, r0, r1);
 	}
 }
 
@@ -397,7 +393,9 @@ static void sc0710_tm_work_fn(struct work_struct *work)
 	sc0710_tm_run_stripes();
 }
 
-void sc0710_sw_tonemap_frame(u8 *buf, u32 w, u32 h, bool rgb)
+/* Run fn over rows [0, rows) in stripes, on the workers and the caller. */
+void sc0710_run_striped(void (*fn)(void *ctx, u32 r0, u32 r1), void *ctx,
+	u32 rows)
 {
 	int threads = tm_threads > 0 ? tm_threads :
 		      min_t(int, num_online_cpus(), SC0710_TM_MAX_WORKERS);
@@ -405,28 +403,21 @@ void sc0710_sw_tonemap_frame(u8 *buf, u32 w, u32 h, bool rgb)
 	u32 nstripes;
 	int i;
 
-	if (!buf || !w || !h)
-		return;
-
-	if (!sc0710_tm_wq || !nworkers || h < 2 * SC0710_TM_MIN_ROWS) {
-		if (rgb)
-			sc0710_bgr24_sw_tonemap(buf, w, h);
-		else
-			sc0710_yuyv8_sw_tonemap(buf, w, h);
+	if (!sc0710_tm_wq || !nworkers || rows < 2 * SC0710_TM_MIN_ROWS) {
+		fn(ctx, 0, rows);
 		return;
 	}
 
 	mutex_lock(&sc0710_tm_lock);
 
 	/* Two stripes per thread evens out uneven CPU availability. */
-	nstripes = min_t(u32, SC0710_TM_MAX_STRIPES, h / SC0710_TM_MIN_ROWS);
+	nstripes = min_t(u32, SC0710_TM_MAX_STRIPES, rows / SC0710_TM_MIN_ROWS);
 	nstripes = min_t(u32, nstripes, (u32)(nworkers + 1) * 2);
-	sc0710_tm_job.rows_per = DIV_ROUND_UP(h, nstripes);
-	sc0710_tm_job.nstripes = DIV_ROUND_UP(h, sc0710_tm_job.rows_per);
-	sc0710_tm_job.buf = buf;
-	sc0710_tm_job.w = w;
-	sc0710_tm_job.h = h;
-	sc0710_tm_job.rgb = rgb;
+	sc0710_tm_job.rows_per = DIV_ROUND_UP(rows, nstripes);
+	sc0710_tm_job.nstripes = DIV_ROUND_UP(rows, sc0710_tm_job.rows_per);
+	sc0710_tm_job.fn = fn;
+	sc0710_tm_job.ctx = ctx;
+	sc0710_tm_job.rows = rows;
 	atomic_set(&sc0710_tm_job.next, 0);
 
 	for (i = 0; i < nworkers; i++)
@@ -438,6 +429,89 @@ void sc0710_sw_tonemap_frame(u8 *buf, u32 w, u32 h, bool rgb)
 		cancel_work_sync(&sc0710_tm_work[i]);
 
 	mutex_unlock(&sc0710_tm_lock);
+}
+
+struct sc0710_tm_frame {
+	u8 *buf;
+	u32 w;
+	bool rgb;
+};
+
+static void sc0710_tm_rows(void *ctx, u32 r0, u32 r1)
+{
+	struct sc0710_tm_frame *f = ctx;
+
+	if (f->rgb)
+		sc0710_bgr24_sw_tonemap(f->buf + (size_t)r0 * f->w * 3, f->w, r1 - r0);
+	else
+		sc0710_yuyv8_sw_tonemap(f->buf + (size_t)r0 * f->w * 2, f->w, r1 - r0);
+}
+
+void sc0710_sw_tonemap_frame(u8 *buf, u32 w, u32 h, bool rgb)
+{
+	struct sc0710_tm_frame f = { .buf = buf, .w = w, .rgb = rgb };
+
+	if (!buf || !w || !h)
+		return;
+	sc0710_run_striped(sc0710_tm_rows, &f, h);
+}
+
+/* P010 from the MK.2 10-bit wire layout: each pair of picture rows arrives
+ * as three DMA rows, Y, Y and interleaved CbCr, either as 16-bit samples
+ * (already P010's MSB-aligned words) or packed 4 samples in 5 bytes, LSB
+ * first. The P010 Y plane is followed by the CbCr plane. */
+struct sc0710_p010_frame {
+	u8 *dst;
+	const u8 *src;
+	u32 w;
+	u32 h;
+	bool packed;
+};
+
+static void sc0710_unpack10(u8 *dst, const u8 *src, u32 n)
+{
+	u32 i;
+
+	for (i = 0; i < n; i += 4, src += 5, dst += 8) {
+		u64 v = get_unaligned_le32(src) | (u64)src[4] << 32;
+
+		put_unaligned_le64(((v & 0x3ff) << 6) |
+				   ((v >> 4) & 0xffc0) << 16 |
+				   ((v >> 14) & 0xffc0) << 32 |
+				   ((v >> 24) & 0xffc0) << 48, dst);
+	}
+}
+
+static void sc0710_p010_rows(void *ctx, u32 p0, u32 p1)
+{
+	struct sc0710_p010_frame *f = ctx;
+	size_t wire_row = f->packed ? f->w / 4 * 5 : (size_t)f->w * 2;
+	size_t row = (size_t)f->w * 2;
+	u8 *uv = f->dst + row * f->h;
+	u32 p;
+
+	for (p = p0; p < p1; p++) {
+		const u8 *src = f->src + 3 * wire_row * p;
+		u8 *y = f->dst + 2 * row * p;
+
+		if (f->packed) {
+			sc0710_unpack10(y, src, f->w);
+			sc0710_unpack10(y + row, src + wire_row, f->w);
+			sc0710_unpack10(uv + row * p, src + 2 * wire_row, f->w);
+		} else {
+			memcpy(y, src, 2 * row);
+			memcpy(uv + row * p, src + 2 * wire_row, row);
+		}
+	}
+}
+
+void sc0710_p010_convert(u8 *dst, const u8 *src, u32 w, u32 h, bool packed)
+{
+	struct sc0710_p010_frame f = {
+		.dst = dst, .src = src, .w = w, .h = h, .packed = packed,
+	};
+
+	sc0710_run_striped(sc0710_p010_rows, &f, h / 2);
 }
 
 int sc0710_tonemap_init(void)

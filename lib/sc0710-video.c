@@ -58,13 +58,6 @@ MODULE_PARM_DESC(force_quantization, "Force quantization: 0=auto, 1=limited, 2=f
 /* Windows CustomAnalogVideoNativeColorDeepProperty:
  * 0 = 8-bit preference, 1 = request 10-bit from MCU, 2 = AUTO (when HDMI HDR).
  */
-int tenbit;
-module_param(tenbit, int, 0444);
-MODULE_PARM_DESC(tenbit, "EXPERIMENTAL MK.2 10-bit raw capture: 0=off, 1=mode by pixel rate, 2=force mode 1 (16-bit 4:2:0), 3=force mode 2 (packed 10-bit 4:2:0). Delivers raw wire bytes");
-unsigned int tenbit_d0;
-module_param(tenbit_d0, uint, 0444);
-MODULE_PARM_DESC(tenbit_d0, "EXPERIMENTAL: BAR0 0xD0 value for tenbit (0 = Windows MK.2 table)");
-
 int color_deep = 2;
 module_param(color_deep, int, 0644);
 MODULE_PARM_DESC(color_deep, "MCU color depth prefer: 0=8-bit, 1=10-bit request, 2=auto");
@@ -254,11 +247,12 @@ const char *sc0710_colorspace_ascii(enum sc0710_colorspace_e val)
 }
 
 /* Map detected colorimetry to V4L2 colorspace */
-static enum v4l2_colorspace sc0710_get_v4l2_colorspace(struct sc0710_dev *dev)
+static enum v4l2_colorspace sc0710_get_v4l2_colorspace(struct sc0710_dev *dev,
+	bool tm)
 {
 	/* Host tonemap produces SDR Rec.709-looking pixels. Passthrough
 	 * (tonemap off) keeps the source colorimetry — typically BT.2020. */
-	if (sc0710_want_hw_tonemap(dev) || sc0710_want_sw_tonemap(dev))
+	if (tm)
 		return V4L2_COLORSPACE_REC709;
 
 	switch (dev->colorimetry) {
@@ -273,9 +267,10 @@ static enum v4l2_colorspace sc0710_get_v4l2_colorspace(struct sc0710_dev *dev)
  * Tonemap path: pixels are SDR → advertise default transfer.
  * Passthrough: keep PQ/HLG from effective EOTF (force_eotf or detect).
  */
-static enum v4l2_xfer_func sc0710_get_v4l2_xfer_func(struct sc0710_dev *dev)
+static enum v4l2_xfer_func sc0710_get_v4l2_xfer_func(struct sc0710_dev *dev,
+	bool tm)
 {
-	if (sc0710_want_hw_tonemap(dev) || sc0710_want_sw_tonemap(dev))
+	if (tm)
 		return V4L2_XFER_FUNC_DEFAULT;
 
 	switch (sc0710_effective_eotf(dev)) {
@@ -290,9 +285,10 @@ static enum v4l2_xfer_func sc0710_get_v4l2_xfer_func(struct sc0710_dev *dev)
 }
 
 /* Map detected colorimetry to V4L2 Y'CbCr encoding */
-static enum v4l2_ycbcr_encoding sc0710_get_v4l2_ycbcr_enc(struct sc0710_dev *dev)
+static enum v4l2_ycbcr_encoding sc0710_get_v4l2_ycbcr_enc(struct sc0710_dev *dev,
+	bool tm)
 {
-	if (sc0710_want_hw_tonemap(dev) || sc0710_want_sw_tonemap(dev))
+	if (tm)
 		return V4L2_YCBCR_ENC_709;
 
 	switch (dev->colorimetry) {
@@ -307,7 +303,8 @@ static enum v4l2_ycbcr_encoding sc0710_get_v4l2_ycbcr_enc(struct sc0710_dev *dev
  * Limited range (16-235) vs Full range (0-255) can cause washed-out appearance
  * if mismatched between source and sink.
  */
-static enum v4l2_quantization sc0710_get_v4l2_quantization(struct sc0710_dev *dev)
+static enum v4l2_quantization sc0710_get_v4l2_quantization(struct sc0710_dev *dev,
+	bool tm)
 {
 	/* Allow manual override via module parameter */
 	switch (force_quantization) {
@@ -315,7 +312,7 @@ static enum v4l2_quantization sc0710_get_v4l2_quantization(struct sc0710_dev *de
 	case 2: return V4L2_QUANTIZATION_FULL_RANGE; /* Force full (0-255) */
 	}
 
-	if (sc0710_want_hw_tonemap(dev) || sc0710_want_sw_tonemap(dev))
+	if (tm)
 		return V4L2_QUANTIZATION_LIM_RANGE;
 
 	/* Auto: BT.2020 typically uses limited range, sRGB uses full */
@@ -338,17 +335,30 @@ const struct sc0710_pixfmt sc0710_pixfmts[] = {
 		.bpp         = 3,
 		.pipeline_d0 = 0x4140,
 		.rgb         = true,
+	}, {
+		.fourcc      = V4L2_PIX_FMT_P010,  /* 10-bit 4:2:0, last: MK.2 only */
+		.bpp         = 2,
+		.pipeline_d0 = 0x0920,  /* 16-bit wire; 0x0520 when packed */
+		.p010        = true,
 	},
 };
 
 const unsigned int sc0710_pixfmts_count = ARRAY_SIZE(sc0710_pixfmts);
 
-/* The table row for fourcc, or NULL when unknown. */
-static const struct sc0710_pixfmt *sc0710_pixfmt_find(u32 fourcc)
+/* Rows this board can deliver: P010 (the last row) needs the MK.2. */
+static unsigned int sc0710_pixfmts_avail(const struct sc0710_dev *dev)
+{
+	return dev->board == SC0710_BOARD_ELGATEO_4KP60_MK2 ?
+		sc0710_pixfmts_count : sc0710_pixfmts_count - 1;
+}
+
+/* The table row for fourcc, or NULL when unknown on this board. */
+static const struct sc0710_pixfmt *sc0710_pixfmt_find(const struct sc0710_dev *dev,
+	u32 fourcc)
 {
 	unsigned int i;
 
-	for (i = 0; i < sc0710_pixfmts_count; i++) {
+	for (i = 0; i < sc0710_pixfmts_avail(dev); i++) {
 		if (sc0710_pixfmts[i].fourcc == fourcc)
 			return &sc0710_pixfmts[i];
 	}
@@ -363,10 +373,10 @@ static const struct sc0710_pixfmt *sc0710_pixfmt_find(u32 fourcc)
 static void sc0710_fill_colorimetry(struct sc0710_dev *dev,
 	const struct sc0710_pixfmt *pf, struct v4l2_pix_format *pix)
 {
+	bool tm = sc0710_tonemaps_pixfmt(dev, pf);
+
 	if (pf->rgb) {
-		if (sc0710_hdmi_is_hdr(dev) &&
-		    !sc0710_want_hw_tonemap(dev) &&
-		    !sc0710_want_sw_tonemap(dev)) {
+		if (sc0710_hdmi_is_hdr(dev) && !tm) {
 			pix->colorspace = V4L2_COLORSPACE_BT2020;
 			pix->xfer_func = V4L2_XFER_FUNC_SMPTE2084;
 			pix->ycbcr_enc = V4L2_YCBCR_ENC_DEFAULT;
@@ -383,10 +393,10 @@ static void sc0710_fill_colorimetry(struct sc0710_dev *dev,
 			V4L2_QUANTIZATION_FULL_RANGE;
 		return;
 	}
-	pix->colorspace = sc0710_get_v4l2_colorspace(dev);
-	pix->xfer_func = sc0710_get_v4l2_xfer_func(dev);
-	pix->ycbcr_enc = sc0710_get_v4l2_ycbcr_enc(dev);
-	pix->quantization = sc0710_get_v4l2_quantization(dev);
+	pix->colorspace = sc0710_get_v4l2_colorspace(dev, tm);
+	pix->xfer_func = sc0710_get_v4l2_xfer_func(dev, tm);
+	pix->ycbcr_enc = sc0710_get_v4l2_ycbcr_enc(dev, tm);
+	pix->quantization = sc0710_get_v4l2_quantization(dev, tm);
 }
 
 #define FILL_MODE_COLORBARS 0
@@ -1313,7 +1323,7 @@ static int vidioc_enum_fmt_vid_cap(struct file *file, void *priv, struct v4l2_fm
 		f->pixelformat = V4L2_PIX_FMT_NV12;
 		return 0;
 	}
-	if (f->index >= sc0710_pixfmts_count)
+	if (f->index >= sc0710_pixfmts_avail(ch->dev))
 		return -EINVAL;
 	f->pixelformat = sc0710_pixfmts[f->index].fourcc;
 	return 0;
@@ -1371,7 +1381,7 @@ static int vidioc_try_fmt_vid_cap(struct file *file, void *priv, struct v4l2_for
 	/* Unknown formats clamp to YUYV, as do formats the field weave can't
 	 * produce for an interlaced source. Size for the requested format,
 	 * not the currently active one. */
-	pf = sc0710_pixfmt_find(f->fmt.pix.pixelformat);
+	pf = sc0710_pixfmt_find(dev, f->fmt.pix.pixelformat);
 	if (!pf || (fmt->interlaced && !pf->weave_ok))
 		pf = &sc0710_pixfmts[0];
 
@@ -1381,7 +1391,7 @@ static int vidioc_try_fmt_vid_cap(struct file *file, void *priv, struct v4l2_for
 	f->fmt.pix.field = fmt->interlaced ?
 		V4L2_FIELD_INTERLACED : V4L2_FIELD_NONE;
 	f->fmt.pix.bytesperline = eff_w * pf->bpp;
-	f->fmt.pix.sizeimage = eff_w * pf->bpp * eff_h;
+	f->fmt.pix.sizeimage = sc0710_pixfmt_sizeimage(pf, eff_w, eff_h);
 	sc0710_fill_colorimetry(dev, pf, &f->fmt.pix);
 
 	if (dev->board == SC0710_BOARD_ELGATO_CAMLINK_PRO) {
@@ -1399,6 +1409,7 @@ static int vidioc_s_fmt_vid_cap(struct file *file, void *priv, struct v4l2_forma
 {
 	struct sc0710_dma_channel *ch = sc0710_video_channel_from_file(file);
 	struct sc0710_dev *dev = ch->dev;
+	const struct sc0710_pixfmt *old_pf;
 	struct sc0710_client *client;
 	unsigned long flags;
 	bool busy = false;
@@ -1440,7 +1451,12 @@ static int vidioc_s_fmt_vid_cap(struct file *file, void *priv, struct v4l2_forma
 	if (dev->board == SC0710_BOARD_ELGATO_CAMLINK_PRO)
 		return 0;
 
-	dev->pixfmt = sc0710_pixfmt_find(f->fmt.pix.pixelformat);
+	old_pf = dev->pixfmt;
+	dev->pixfmt = sc0710_pixfmt_find(dev, f->fmt.pix.pixelformat);
+	/* P010 drops tonemap and the BGR24 auto-pick: settle the HDR pipe
+	 * now, not at the HDMI thread's next poll mid-stream. */
+	if (dev->pixfmt->p010 != old_pf->p010)
+		sc0710_sync_hdr_deliver_ex(dev, true);
 	return 0;
 }
 
@@ -1455,7 +1471,7 @@ static int vidioc_enum_framesizes(struct file *file, void *priv, struct v4l2_frm
 	if (dev->board == SC0710_BOARD_ELGATO_CAMLINK_PRO) {
 		if (fsize->pixel_format != V4L2_PIX_FMT_NV12)
 			return -EINVAL;
-	} else if (!sc0710_pixfmt_find(fsize->pixel_format))
+	} else if (!sc0710_pixfmt_find(dev, fsize->pixel_format))
 		return -EINVAL;
 
 	/* Only support the currently detected resolution */
@@ -1490,7 +1506,7 @@ static int vidioc_enum_frameintervals(struct file *file, void *priv, struct v4l2
 	if (dev->board == SC0710_BOARD_ELGATO_CAMLINK_PRO) {
 		if (fival->pixel_format != V4L2_PIX_FMT_NV12)
 			return -EINVAL;
-	} else if (!sc0710_pixfmt_find(fival->pixel_format))
+	} else if (!sc0710_pixfmt_find(dev, fival->pixel_format))
 		return -EINVAL;
 
 	if (fival->index != 0)

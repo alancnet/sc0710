@@ -2292,7 +2292,8 @@ bool sc0710_want_10bit(struct sc0710_dev *dev)
 	return sc0710_hdmi_is_hdr(dev);
 }
 
-bool sc0710_want_hw_tonemap(struct sc0710_dev *dev)
+/* Tonemap policy for the input, whatever the capture format. */
+static bool sc0710_hw_tonemap_policy(struct sc0710_dev *dev)
 {
 	enum sc0710_eotf_e e;
 
@@ -2307,12 +2308,12 @@ bool sc0710_want_hw_tonemap(struct sc0710_dev *dev)
 	return e == EOTF_HDR_PQ;
 }
 
-bool sc0710_want_sw_tonemap(struct sc0710_dev *dev)
+static bool sc0710_sw_tonemap_policy(struct sc0710_dev *dev)
 {
 	enum sc0710_eotf_e e;
 
 	/* MCU owns the map — do not also burn CPU. */
-	if (sc0710_want_hw_tonemap(dev))
+	if (sc0710_hw_tonemap_policy(dev))
 		return false;
 	if (sw_tonemap == 2)
 		return true;
@@ -2323,9 +2324,28 @@ bool sc0710_want_sw_tonemap(struct sc0710_dev *dev)
 	return e == EOTF_HDR_PQ;
 }
 
+/* Whether frames of format pf get tonemapped. P010 carries HDR as is. */
+bool sc0710_tonemaps_pixfmt(struct sc0710_dev *dev,
+	const struct sc0710_pixfmt *pf)
+{
+	return !pf->p010 &&
+	       (sc0710_hw_tonemap_policy(dev) || sc0710_sw_tonemap_policy(dev));
+}
+
+bool sc0710_want_hw_tonemap(struct sc0710_dev *dev)
+{
+	return dev && !dev->pixfmt->p010 && sc0710_hw_tonemap_policy(dev);
+}
+
+bool sc0710_want_sw_tonemap(struct sc0710_dev *dev)
+{
+	return dev && !dev->pixfmt->p010 && sc0710_sw_tonemap_policy(dev);
+}
+
 bool sc0710_prefer_hdr_bgr24(struct sc0710_dev *dev)
 {
-	if (!hdr_bgr24)
+	/* An app chose P010: keep it. */
+	if (!hdr_bgr24 || dev->pixfmt->p010)
 		return false;
 	/* Tonemapped frames are SDR — do not flip to HDR-tagged BGR24. */
 	if (sc0710_want_hw_tonemap(dev) || sc0710_want_sw_tonemap(dev))
@@ -2426,7 +2446,7 @@ void sc0710_sync_hdr_deliver_ex(struct sc0710_dev *dev, bool defer_dma_resync)
 	       want_hw ? "hw-tonemap" :
 	       (want_tm ? "sw-tonemap" :
 		(want_bgr ? "passthrough" : "raw")),
-	       (dev->pixfmt && dev->pixfmt->rgb) ? "BGR24" : "YUYV");
+	       dev->pixfmt->p010 ? "P010" : (dev->pixfmt->rgb ? "BGR24" : "YUYV"));
 
 	if (!defer_dma_resync && streaming && pipe_changed) {
 		printk(KERN_INFO "%s: Pipeline change during capture — full DMA resync\n",
