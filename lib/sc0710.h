@@ -838,6 +838,9 @@ void sc0710_sync_hdr_deliver_ex(struct sc0710_dev *dev, bool defer_dma_resync);
 void sc0710_sync_hdr_deliver_all(void);
 void sc0710_yuyv8_sw_tonemap(u8 *yuyv, u32 w, u32 h);
 void sc0710_bgr24_sw_tonemap(u8 *bgr, u32 w, u32 h);
+void sc0710_sw_tonemap_frame(u8 *buf, u32 w, u32 h, bool rgb);
+int sc0710_tonemap_init(void);
+void sc0710_tonemap_exit(void);
 extern int color_deep; /* module_param in sc0710-video.c */
 extern int hdr_bgr24;
 extern int hw_tonemap;

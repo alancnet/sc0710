@@ -10,6 +10,10 @@
 
 #include <linux/types.h>
 #include <linux/kernel.h>
+#include <linux/atomic.h>
+#include <linux/cpumask.h>
+#include <linux/mutex.h>
+#include <linux/workqueue.h>
 #include "sc0710.h"
 #include "sc0710-tonemap-luts.h"
 
@@ -321,5 +325,141 @@ void sc0710_yuyv8_sw_tonemap(u8 *yuyv, u32 w, u32 h)
 		yuyv[i + 2] = ylut[yuyv[i + 2]];
 		yuyv[i + 1] = ulut[u];
 		yuyv[i + 3] = vlut[v];
+	}
+}
+
+/*
+ * Parallel frame driver.
+ *
+ * Both tonemaps are pure per-pixel maps, so a frame can be cut into
+ * horizontal stripes of whole rows and processed independently. A fixed set
+ * of work items on an unbound, high-priority workqueue plus the calling
+ * thread claim stripes from a shared counter; the caller always takes part
+ * and only returns once every worker is idle again (cancel_work_sync drops
+ * a work item that never got to run, and waits for one that did). So:
+ *   - nothing is allocated per frame (work items and job are static),
+ *   - a slow or starved worker can never stall the frame, the caller just
+ *     claims its stripes,
+ *   - no worker touches the frame after this function returns, which makes
+ *     reuse of the staging buffer and module unload safe.
+ * One frame at a time (sc0710_tm_lock); a second device waits its turn.
+ */
+#define SC0710_TM_MAX_WORKERS	8
+#define SC0710_TM_MAX_STRIPES	32
+#define SC0710_TM_MIN_ROWS	16
+
+static int tm_threads;
+module_param(tm_threads, int, 0644);
+MODULE_PARM_DESC(tm_threads,
+	"Threads for the host tonemap, including the DMA thread (0=auto: online CPUs up to 8, 1=single-threaded, max 9).");
+
+static struct workqueue_struct *sc0710_tm_wq;
+static struct work_struct sc0710_tm_work[SC0710_TM_MAX_WORKERS];
+static DEFINE_MUTEX(sc0710_tm_lock);
+
+static struct {
+	u8 *buf;
+	u32 w;
+	u32 h;
+	u32 rows_per;
+	u32 nstripes;
+	bool rgb;
+	atomic_t next;
+} sc0710_tm_job;
+
+static void sc0710_tm_run_stripes(void)
+{
+	for (;;) {
+		u32 s = (u32)atomic_fetch_inc(&sc0710_tm_job.next);
+		u32 r0, r1;
+		size_t bpp;
+
+		if (s >= sc0710_tm_job.nstripes)
+			break;
+		r0 = s * sc0710_tm_job.rows_per;
+		r1 = min(r0 + sc0710_tm_job.rows_per, sc0710_tm_job.h);
+		if (r0 >= r1)
+			break;
+		bpp = sc0710_tm_job.rgb ? 3 : 2;
+		if (sc0710_tm_job.rgb)
+			sc0710_bgr24_sw_tonemap(sc0710_tm_job.buf +
+				(size_t)r0 * sc0710_tm_job.w * bpp,
+				sc0710_tm_job.w, r1 - r0);
+		else
+			sc0710_yuyv8_sw_tonemap(sc0710_tm_job.buf +
+				(size_t)r0 * sc0710_tm_job.w * bpp,
+				sc0710_tm_job.w, r1 - r0);
+	}
+}
+
+static void sc0710_tm_work_fn(struct work_struct *work)
+{
+	sc0710_tm_run_stripes();
+}
+
+void sc0710_sw_tonemap_frame(u8 *buf, u32 w, u32 h, bool rgb)
+{
+	int threads = tm_threads > 0 ? tm_threads :
+		      min_t(int, num_online_cpus(), SC0710_TM_MAX_WORKERS);
+	int nworkers = clamp(threads - 1, 0, SC0710_TM_MAX_WORKERS);
+	u32 nstripes;
+	int i;
+
+	if (!buf || !w || !h)
+		return;
+
+	if (!sc0710_tm_wq || !nworkers || h < 2 * SC0710_TM_MIN_ROWS) {
+		if (rgb)
+			sc0710_bgr24_sw_tonemap(buf, w, h);
+		else
+			sc0710_yuyv8_sw_tonemap(buf, w, h);
+		return;
+	}
+
+	mutex_lock(&sc0710_tm_lock);
+
+	/* Two stripes per thread evens out uneven CPU availability. */
+	nstripes = min_t(u32, SC0710_TM_MAX_STRIPES, h / SC0710_TM_MIN_ROWS);
+	nstripes = min_t(u32, nstripes, (u32)(nworkers + 1) * 2);
+	sc0710_tm_job.rows_per = DIV_ROUND_UP(h, nstripes);
+	sc0710_tm_job.nstripes = DIV_ROUND_UP(h, sc0710_tm_job.rows_per);
+	sc0710_tm_job.buf = buf;
+	sc0710_tm_job.w = w;
+	sc0710_tm_job.h = h;
+	sc0710_tm_job.rgb = rgb;
+	atomic_set(&sc0710_tm_job.next, 0);
+
+	for (i = 0; i < nworkers; i++)
+		queue_work(sc0710_tm_wq, &sc0710_tm_work[i]);
+
+	sc0710_tm_run_stripes();
+
+	for (i = 0; i < nworkers; i++)
+		cancel_work_sync(&sc0710_tm_work[i]);
+
+	mutex_unlock(&sc0710_tm_lock);
+}
+
+int sc0710_tonemap_init(void)
+{
+	int i;
+
+	sc0710_tm_wq = alloc_workqueue("sc0710_tm", WQ_UNBOUND | WQ_HIGHPRI,
+				       SC0710_TM_MAX_WORKERS);
+	if (!sc0710_tm_wq) {
+		/* Not fatal: the tonemap falls back to the calling thread. */
+		printk(KERN_WARNING "sc0710: tonemap workqueue allocation failed, using a single thread\n");
+		return 0;
+	}
+	for (i = 0; i < SC0710_TM_MAX_WORKERS; i++)
+		INIT_WORK(&sc0710_tm_work[i], sc0710_tm_work_fn);
+	return 0;
+}
+
+void sc0710_tonemap_exit(void)
+{
+	if (sc0710_tm_wq) {
+		destroy_workqueue(sc0710_tm_wq);
+		sc0710_tm_wq = NULL;
 	}
 }

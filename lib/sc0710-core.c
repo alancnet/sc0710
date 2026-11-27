@@ -1358,7 +1358,10 @@ static int __init sc0710_init(void)
 	}
 #endif
 	sc0710_format_initialize();
+	sc0710_tonemap_init();
 	ret = pci_register_driver(&sc0710_pci_driver);
+	if (ret < 0)
+		sc0710_tonemap_exit();
 #ifdef CONFIG_PROC_FS
 	if (ret < 0) {
 		remove_proc_entry("sc0710", NULL);
@@ -1375,6 +1378,7 @@ static void __exit sc0710_fini(void)
 	remove_proc_entry("sc0710-state", NULL);
 #endif
 	pci_unregister_driver(&sc0710_pci_driver);
+	sc0710_tonemap_exit();
 	sc0710_video_free_status_frames();
 	printk(KERN_INFO "sc0710 driver unloaded\n");
 }

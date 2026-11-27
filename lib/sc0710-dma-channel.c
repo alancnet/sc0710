@@ -1085,12 +1085,9 @@ static void sc0710_dma_dequeue_video(struct sc0710_dma_channel *ch,
 		else if (frame_gathered)
 			tm_frame = dev->frame_staging_buf;
 
-		if (tm_frame) {
-			if (dev->pixfmt->rgb)
-				sc0710_bgr24_sw_tonemap(tm_frame, source_w, source_h);
-			else
-				sc0710_yuyv8_sw_tonemap(tm_frame, source_w, source_h);
-		}
+		if (tm_frame)
+			sc0710_sw_tonemap_frame(tm_frame, source_w, source_h,
+						dev->pixfmt->rgb);
 	}
 
 	/* Broadcast frame to all streaming clients */
