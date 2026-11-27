@@ -286,7 +286,7 @@ void sc0710_yuyv8_sw_tonemap(u8 *yuyv, u32 w, u32 h)
 	int white = sc0710_tm_clamp_int(tm_yuyv_white, 180, 235);
 	int uscale = (chroma * u_pct * 256) / 10000;
 	int vscale = (chroma * v_pct * 256) / 10000;
-	u8 ylut[256];
+	u8 ylut[256], ulut[256], vlut[256];
 	int k;
 
 	if (!yuyv || w < 2 || !h)
@@ -302,25 +302,24 @@ void sc0710_yuyv8_sw_tonemap(u8 *yuyv, u32 w, u32 h)
 		ylut[k] = sc0710_tm_yuyv_map_y(k, target, paper, gain, black,
 					       white, pq_bias, oetf);
 
+	/* Same for chroma: one table lookup per Cb/Cr byte instead of
+	 * multiply, shift and two clamps. */
+	for (k = 0; k < 256; k++) {
+		int uo = 128 + (((k - 128) * uscale) >> 8);
+		int vo = 128 + (((k - 128) * vscale) >> 8);
+
+		ulut[k] = (u8)sc0710_tm_clamp_int(uo, 0, 255);
+		vlut[k] = (u8)sc0710_tm_clamp_int(vo, 0, 255);
+	}
+
 	n = (size_t)w * h * 2;
 	for (i = 0; i + 3 < n; i += 4) {
-		int u = yuyv[i + 1];
-		int v = yuyv[i + 3];
-		int uo, vo;
+		u8 u = yuyv[i + 1];
+		u8 v = yuyv[i + 3];
 
 		yuyv[i] = ylut[yuyv[i]];
 		yuyv[i + 2] = ylut[yuyv[i + 2]];
-		uo = 128 + (((u - 128) * uscale) >> 8);
-		vo = 128 + (((v - 128) * vscale) >> 8);
-		if (uo < 0)
-			uo = 0;
-		else if (uo > 255)
-			uo = 255;
-		if (vo < 0)
-			vo = 0;
-		else if (vo > 255)
-			vo = 255;
-		yuyv[i + 1] = (u8)uo;
-		yuyv[i + 3] = (u8)vo;
+		yuyv[i + 1] = ulut[u];
+		yuyv[i + 3] = vlut[v];
 	}
 }
