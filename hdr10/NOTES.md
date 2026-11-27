@@ -1,0 +1,150 @@
+# MK.2 10-bit capture: notes
+
+Branch `hdr-10bit` (worktree `~/work/hdr-10bit/sc0710`, based on 60753c5, the
+installed DKMS commit). `~/work/hdr-10bit/NOTES.md` is a symlink to this file.
+
+## 1. Sources
+
+| What | Where | SHA-256 |
+|---|---|---|
+| **MK.2 Windows driver 1.1.0.195** (2021-09-30), INF `GameCapture4K60ProMK2.inf`, HW ID `PCI\VEN_12AB&DEV_0710&SUBSYS_000E1CFA` | Microsoft Update Catalog, update id `49a13b4a-ffa7-4a35-845a-6ec413643258`, cab `catalog.s.download.windowsupdate.com/c/msdownload/update/driver/drvs/2021/11/driverpackage_729785afb05c725ecd147d0b3c9d2071e6b038cc.cab` | cab 78b9eb26…, SYS 88490b81… |
+| 4K Pro driver 1.1.0.202 (catalog copy, `PP.SC0710.X64.SYS`) | catalog update `b84c1312-…` | cab 78325faf…, SYS 6e5b70f5… |
+| 4K Pro driver 1.1.0.202 (Elgato installer, used in the feasibility study) | local copy, not published | — |
+
+The catalog search `VEN_12AB&DEV_0710&SUBSYS_000E1CFA` lists 1.1.0.185, .189 and
+.195 for the MK.2; .195 is the newest there. Elgato's site (newer MK.2 builds, if
+any) still 403s to curl.
+
+Static analysis with Ghidra 12.2 (headless). Neither the Windows drivers nor any
+decompiled or disassembled code is included in this repository; the notes
+below describe the findings in our own words.
+
+## 2. How Windows switches the MK.2 into 10-bit (static analysis, MK.2 build 195)
+
+### 2.1 Who decides "10-bit"
+
+Stream start (`FUN_1402584ec`, also the D0-power and firmware-reset paths) turns 10-bit on when
+`ColorDeep` is 1 (10-bit), or when it is 2 (auto) and the client negotiated
+P010 or P210.
+
+- `ColorDeep` = `CustomAnalogVideoNativeColorDeepProperty` (dev+0x8540). INF
+  default **2 = AUTO**.
+- `out_is_p010_or_p210` (dev+0x8544) is set in the DirectShow format negotiation
+  when the client picks fourcc `P010` or `P210`.
+- So on Windows: the app asks for P010 → driver programs 10-bit. That fits the
+  OBS forum report that the MK.2 offers P010 in OBS.
+
+When `ten_bit`, the 4:4:4 selector is forced to 0. Then
+`FUN_14026393c` = **`SC0710_HwStartVideoDMA`** programs the pipeline.
+
+### 2.2 `SC0710_HwStartVideoDMA` (MK.2 build)
+
+Mode selection (`m`, printed as `mode = %d` in its DbgPrint):
+
+| m | When (MK.2, `ten_bit`) | Wire layout (per pair of picture rows) | Bytes/frame | C8 |
+|---|---|---|---|---|
+| 0 | 8-bit (today) | YUYV rows | w·h·2 | h |
+| 1 | `ten_bit`, w·h·fps ≤ 265 420 800 (1080p60, 1440p60, 4K30) | **Y row, Y row, CbCr row, 16-bit samples** (= P010, line-interleaved) | **w·h·3** | **h·3/2** |
+| 2 | `ten_bit`, w·h·fps > 265 420 800 (**4K60**) | **Y row, Y row, CbCr row, packed 10-bit** (4 samples / 5 bytes, LSB first) | **w·h·15/8** | **h·3/2** |
+| 3 | forced when PCIe gen < 3 **and** width < 3 and w·h·fps > 276 480 000 (not us: Gen2 x4) | NV12-style 8-bit, same row interleave | w·h·3/2 | h·3/2 |
+
+Register writes in order (BAR0, `dev+0x108` is BAR0):
+
+```
+C8 = h (m=0)  |  h*3/2 (m=1,2,3)
+D0 = fmt                                    // see below
+CC = (CC & ~0x800) | (m==3 && fps>60 ? 0x800 : 0)
+DC = dev_state+0x260                        // Linux writes 0
+D0 = fmt | 0x200                            // unlock pulse
+D0 = fmt
+... XDMA engines started ...
+D0 |= 1  (GO, FUN_1402638b4)
+```
+
+D0 `fmt` value:
+
+```
+fmt  = (flag_9be4 ? 0x800 : 0)
+fmt |= 0x10 if (MCU fw < 190823 && w*h*fps < 150 000 001) || (MCU fw >= 190823 && state+0x264 == 1)
+m=0: 0x4000 | (444==1 ? 0x40 : 444>=2 ? 0x60 : 0)
+m=1: 0x0820          (4K Pro build 202: 0x0020)
+m=2: 0x0420
+m=3: 0x4020
+fmt |= 0x100
+```
+
+So, for the MK.2 with the Linux driver's existing bits (it uses 0x4100 for YUYV,
+i.e. no 0x10, no 0x800):
+
+| Format | D0 (idle) | D0 pulse | C8 at 1080p | C8 at 2160p | frame bytes 1080p | 2160p |
+|---|---|---|---|---|---|---|
+| YUYV (today) | 0x4100 | 0x4300 | 0x438 | 0x870 | 4 147 200 | 16 588 800 |
+| **10-bit m=1** | **0x0920** (alt 0x0120) | 0x0B20 | 0x654 | — | 6 220 800 | — |
+| **10-bit m=2** | **0x0520** | 0x0720 | — | **0xCA8** | — | **15 552 000** |
+
+Field reading of D0 bits 5..14: 0x4000 = 8-bit, 0x0400 = packed 10-bit,
+0x0800 (with 0x20) = 16-bit containers, 0x20 = 4:2:0 row-interleaved, 0x40 = 4:4:4.
+
+### 2.3 Host side (frame routine `FUN_14025b700`)
+
+- Output P010, m=1: two strided copies per row pair (2 luma rows, then 1 chroma
+  row at +4w bytes), source step 6w bytes. Plain copy, no bit shuffling.
+- Output P010, m=2: unpack loop, source line length `w*5/4` bytes, three source
+  lines per row pair. Per 5-byte group:
+  `s0 = u16@0 << 6`, `s1 = (u16@1 & 0xfffc) << 4`, `s2 = (u16@2 & 0xfff0) << 2`,
+  `s3 = u16@3 & 0xffc0` (i.e. 10-bit LSB-first samples, MSB-aligned into 16 bits).
+- Output NV12/YV12 from m=2: only placeholder debug prints, i.e. in build 195 10-bit input only converts to
+  P010 (and P210?), not to 8-bit formats. The 4K Pro build 202 has more paths.
+- Mode is read back per frame from state+0x130 (=m) and +0x12c (=444).
+
+### 2.4 MCU (I2C) side
+
+- For the MK.2 subsystem (0x000e), `SC0710_HwStartVideoDMA` does **no** MCU
+  writes; the MCU 0x31/0x32 control-byte block there only runs for other boards
+  (subsystem 1/2/4/8/0x401/… and 0x11).
+- The Linux driver already sets MCU 0x32 sub 0 bit 0x40 ("10-bit prefer") and
+  the Switch 2 is sending HDR-PQ; HDMI-side deep color is a separate question
+  from the FPGA packer and does not gate the D0 mode.
+- Version gates: state+0x225c = MCU firmware date (I2C 0x55 cmd 0x58, YYMMDD
+  decimal), state+0x2268 = FPGA version (BAR0 0x08, hex date).
+
+### 2.5 Differences 4K Pro 202 vs MK.2 195
+
+- m=1 D0: 0x0020 (202) vs 0x0820 (195). The 0x800 bit in 195 is also ORed in
+  globally when flag 0x9be4 is set; 202 dropped that flag.
+- 202 adds 12ab:0750 sizing, PCIe width<2 forcing of m=3, and more board cases.
+- The m=2 wire format and unpack are the same.
+
+## 3. Mapping onto the Linux driver
+
+- `lib/sc0710-dma-channels.c: sc0710_program_pipeline_regs()` writes C8, D0,
+  CC=0, DC=0, **D0=0x4300 (hard-coded pulse)**, D0. For 10-bit the pulse must
+  be `d0 | 0x200`, and C8 must be `h*3/2`.
+- `sc0710_pixfmts[]` (`lib/sc0710-video.c:320`) only has integer `bpp`;
+  `sc0710_framesize()` (`lib/sc0710.h:757`) and the dynamic-format
+  `framesize` (`lib/sc0710-i2c.c:1097`) are `w*bpp*h`. 10-bit needs a wire size
+  (w·h·3 or w·h·15/8) separate from the V4L2 `sizeimage` (P010: w·h·3).
+- Tonemap, tear detector and weave must skip the new layout.
+
+## 4. Ranked candidate writes (for the live phase)
+
+1. **4K60 source → m=2**: C8=0xCA8, D0=0x0520 (pulse 0x0720), DMA frame
+   15 552 000 bytes. Highest confidence: identical in both builds.
+2. **1080p60 source → m=1**: C8=0x654, D0=0x0920 (pulse 0x0B20), DMA frame
+   6 220 800 bytes. Needs the Switch at 1080p (not changing its settings), so
+   only if it happens to output 1080p.
+3. m=1 alternative D0=0x0120 (4K Pro 202 value) if 0x0920 misbehaves.
+4. m=2 / m=1 with 0x10 added (low-rate / MCU-version bit), if the picture is
+   shifted or the frame size is off.
+
+Success signature: DMA completes frames at the new size; luma rows decode to
+10-bit values whose low 2 bits are not all zero (real 10-bit) and whose top 8
+bits match the 8-bit YUYV capture of the same scene; HDR PQ code values (e.g.
+SDR-white UI around 10-bit 500-600).
+
+## 5. Log
+
+- 2026-11-26/27: MK.2 driver fetched from the Microsoft Update Catalog; Ghidra
+  installed (pacman, new packages only; rizin removed again because the
+  partial `-Sy` left it linked against a newer libcrypto). Static analysis
+  above. No card access, no module loads.
