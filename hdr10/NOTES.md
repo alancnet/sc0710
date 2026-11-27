@@ -174,18 +174,52 @@ of 10-bit samples packed 4-in-5 bytes LSB first; m=1 rows are w·2 bytes of
 DMA errors; the driver was restored to the culvert-perf DKMS module (same
 srcversion and parameters) and OBS restarted.
 
-## 6. Next (Phase 2)
+## 6. Phase 2: P010 format + OBS (done 2026-11-27)
 
-- Real V4L2 format: `V4L2_PIX_FMT_P010` row (bytesperline 2w, sizeimage
-  w·h·3), D0/C8 from the mode rule; m=1 → de-interleave rows into Y and UV
-  planes (memcpy per row), m=2 → unpack 4-in-5 into MSB-aligned 16-bit (≈1.5 GB/s
-  of output at 4K60; reuse the culvert-perf multicore worker). Mode 2 also
-  lowers the PCIe load below today's YUYV (933 vs 995 MB/s).
-- Exclude it from tonemap/tear/weave; colorimetry BT.2020/PQ/limited.
-- Optional: expose m=2 raw as a vendor fourcc to skip the kernel unpack.
-- OBS linux-v4l2: P010 mapping + colorimetry (feasibility REPORT §2.4).
+The experimental `tenbit` parameter is gone; the driver now offers
+`V4L2_PIX_FMT_P010` on the MK.2 (commits 5e91749, b7bbce2):
 
-## 7. Log
+- Mode by pixel rate as Windows does (`sc0710_p010_packed`): packed above
+  265 420 800 px/s, else 16-bit. C8 = h·3/2, D0 0x0520 / 0x0920, pulse d0|0x200.
+- DMA thread gathers the wire frame into `frame_staging_buf`, then
+  `sc0710_p010_convert()` unpacks / de-interleaves into `weave_staging_buf`
+  on the culvert-perf stripe workers (`sc0710_run_striped`, generalized from
+  the tonemap), then the usual copy to clients. Bit-exact against
+  `tools/decode.py` on the Phase 1 dumps (both modes).
+- P010: never tonemapped (hw or sw), no BGR24 auto-pick, no zero-copy, no
+  tear check/weave. S_FMT to/from P010 settles the HDR pipe immediately.
+- Colorimetry from the source: BT.2020 / SMPTE 2084 / BT.2020 / limited.
+- 4K Pro and Cam Link Pro don't list P010.
+
+Measured at 3840x2160p60 HDR10 (Switch 2), `exp/perf.sh` + `exp/cpu.py`:
+
+| Format | Delivered fps | sc0710 dma thread | stripe kworkers (sum) | whole system |
+|---|---|---|---|---|
+| P010 | 60.00 | 43–52 % | 73–82 % (7–11 threads, ~8 % each) | 1.24–1.3 cores of 12 |
+| YUYV + sw tonemap (unchanged) | 60.01 | 45 % | 104 % | 1.5 cores |
+| HDR OBS recording (P010, NVENC) | 60 (3745 frames / 60 s) | 52 % | 73 % | 1.9 cores (+OBS graphics 29 %, v4l2 capture 15 %) |
+
+OBS (`~/work/obs-hdr/src` branch `hdr-v4l2`, commit 2124e76): linux-v4l2 maps
+P010 and tags SMPTE 2084 sources Rec. 2100 PQ (`frame->trc = PQ`). Built
+side by side (portable, `~/work/obs-hdr/install`), launcher and config in
+`hdr10/obs/` (see its README). 60 s recording, ffprobe:
+`hevc Main 10, yuv420p10le, bt2020nc / smpte2084 / bt2020, 60/1, tv range`,
+mastering display (BT.2020 primaries, D65, 0–1000 nits) and CLL 1000/1000
+(from the profile's HDR nominal peak, not the source's InfoFrame). OBS
+reported 5 of 3718 frames lagged (0.1 %, at start-up).
+
+Not tested live: mode 1 through the new P010 path at 1080p/1440p (the Switch
+stayed at 4K60); mode 1 itself was verified raw at 4K60 in Phase 1 and the
+converter is bit-exact on that dump.
+
+## 7. Next
+
+- Optional: convert straight from the DMA chain buffers to skip the gather
+  copy (~15 MB/frame); expose the packed wire as a vendor fourcc.
+- HDR10 metadata from the source's DRM InfoFrame (V4L2 HDR10 controls).
+- Upstream: driver PR to Nakildias/sc0710, linux-v4l2 PR to obs-studio.
+
+## 8. Log
 
 - 2026-11-26/27: MK.2 driver fetched from the Microsoft Update Catalog; Ghidra
   installed (pacman, new packages only; rizin removed again because the

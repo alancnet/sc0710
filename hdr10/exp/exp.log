@@ -207,3 +207,305 @@ sc0710[0]
 2026-11-27 00:07:40 rmmod test module ok
 2026-11-27 00:07:41 modprobe sc0710 (DKMS) ok
 2026-11-27 00:07:45 params identical to before
+2026-11-27 00:08:41 session end: restored, OBS running
+2026-11-27 00:17:38 === Phase 2 session: P010 driver live test ===
+2026-11-27 00:17:39 OBS (162353) closed
+2026-11-27 00:17:40 rmmod ok
+2026-11-27 00:17:40 insmod P010 build ok
+2026-11-27 00:17:44 locked (YUYV default)
+ioctl: VIDIOC_ENUM_FMT
+	Type: Video Capture
+
+	[0]: 'YUYV' (YUYV 4:2:2)
+	[1]: 'BGR3' (24-bit BGR 8-8-8)
+	[2]: 'P010' (10-bit Y/UV 4:2:0)
+sc0710[0]
+         irq: delivered 0, missed 0, completions 0, status 00000000
+         fmt: 00000000c6c62c12
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 16588800
+  req bytes/s: 995328000 (995 MB/s, YUYV @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=2 active_10bit=1 deliver=YUYV mode=sw-tonemap
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:17:51 perf P010: start
+	Pixel Format      : 'P010' (10-bit Y/UV 4:2:0)
+	Bytes per Line    : 7680
+	Size Image        : 24883200
+	Colorspace        : BT.2020
+	Transfer Function : SMPTE 2084
+	YCbCr/HSV Encoding: BT.2020
+	Quantization      : Limited Range
+ 183492 user      36  16  106276 102000 101688 S   0.4   0.6   0:00.06 v4l2-ctl
+2026-11-27 00:18:01 perf P010 fps: 
+[ 6964.709267] sc0710[0]: SOURCE_CHANGE event queued for input mask 0xf
+[ 6972.513584] sc0710[0]: HDR pipe → raw (P010)
+[ 6972.545632] sc0710: Generated status frames from hybrid-optimized data
+[ 6972.545639] sc0710_dma_channels_resize()
+[ 6972.545920] sc0710[0] channel 0 resized for framesize 15552000
+[ 6982.578210] sc0710_dma_channels_stop()
+sc0710[0]
+         irq: delivered 1069, missed 0, completions 1068, status 00000045
+         fmt: 00000000c6c62c12
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 15552000
+  req bytes/s: 933120000 (933 MB/s, P010 @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=2 active_10bit=1 deliver=P010 mode=sdr
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:18:28 perf P010: start
+	Pixel Format      : 'P010' (10-bit Y/UV 4:2:0)
+	Bytes per Line    : 7680
+	Size Image        : 24883200
+	Colorspace        : BT.2020
+	Transfer Function : SMPTE 2084
+	YCbCr/HSV Encoding: BT.2020
+	Quantization      : Limited Range
+  47.8%  sc0710 dma (183156)
+   8.8%  kworker/u53:4+sc0710_tm (175763)
+   8.6%  kworker/u53:6+sc0710_tm (140852)
+   8.6%  kworker/u53:3-sc0710_tm (103197)
+   8.2%  kworker/u53:7+sc0710_tm (118322)
+   8.2%  kworker/u53:2+sc0710_tm (103196)
+   8.2%  kworker/u53:0-sc0710_tm (180)
+   8.0%  kworker/u53:5+sc0710_tm (103199)
+   3.2%  kworker/u52:7-sc0710_tm (103208)
+   3.2%  kworker/u52:6-sc0710_tm (152800)
+   3.2%  kworker/u52:4-sc0710_tm (103205)
+   3.2%  kworker/u52:1-sc0710_tm (103202)
+kworkers total 80.8% of a core; system busy 1.30 cores of 12
+2026-11-27 00:18:43 perf P010 fps: 60.00 fps 59.99 fps 59.99 fps 
+[ 6988.779499] sc0710_dma_channels_resize()
+[ 6988.781116] sc0710[0] channel 0 resized for framesize 15552000
+[ 6992.811419] sc0710_dma_channels_stop()
+[ 7010.080824] sc0710_dma_channels_resize()
+[ 7010.082006] sc0710[0] channel 0 resized for framesize 15552000
+[ 7025.110914] sc0710_dma_channels_stop()
+sc0710[0]
+         irq: delivered 3101, missed 0, completions 3098, status 00000045
+         fmt: 00000000c6c62c12
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 15552000
+  req bytes/s: 933120000 (933 MB/s, P010 @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=2 active_10bit=1 deliver=P010 mode=sdr
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:18:49 perf YUYV: start
+	Pixel Format      : 'YUYV' (YUYV 4:2:2)
+	Bytes per Line    : 7680
+	Size Image        : 16588800
+	Colorspace        : Rec. 709
+	Transfer Function : Default (maps to Rec. 709)
+	YCbCr/HSV Encoding: Rec. 709
+	Quantization      : Limited Range
+  45.4%  sc0710 dma (183156)
+  12.8%  kworker/u53:4-sc0710_tm (175763)
+  12.6%  kworker/u53:0-sc0710_tm (180)
+  12.4%  kworker/u53:7-sc0710_tm (118322)
+  12.2%  kworker/u53:3-sc0710_tm (103197)
+  12.2%  kworker/u53:2-sc0710_tm (103196)
+  12.0%  kworker/u53:6-sc0710_tm (140852)
+  12.0%  kworker/u53:5-sc0710_tm (103199)
+   2.6%  kworker/u52:7-sc0710_tm (103208)
+   2.6%  kworker/u52:6-sc0710_tm (152800)
+   2.6%  kworker/u52:5-sc0710_tm (103206)
+   2.6%  kworker/u52:1-sc0710_tm (103202)
+kworkers total 103.6% of a core; system busy 1.51 cores of 12
+2026-11-27 00:19:04 perf YUYV fps: 59.98 fps 59.99 fps 60.00 fps 
+[ 7010.082006] sc0710[0] channel 0 resized for framesize 15552000
+[ 7025.110914] sc0710_dma_channels_stop()
+[ 7030.389826] sc0710[0]: HDR pipe → sw-tonemap (YUYV)
+[ 7030.402499] sc0710_dma_channels_resize()
+[ 7030.403686] sc0710[0] channel 0 resized for framesize 16588800
+[ 7045.427028] sc0710_dma_channels_stop()
+sc0710[0]
+         irq: delivered 4705, missed 0, completions 4701, status 00000045
+         fmt: 00000000c6c62c12
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 16588800
+  req bytes/s: 995328000 (995 MB/s, YUYV @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=2 active_10bit=1 deliver=YUYV mode=sw-tonemap
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:19:10 capture p010_live: start (P010 x3)
+		VIDIOC_CREATE_BUFS returned -1 (Inappropriate ioctl for device)
+<<<<<<
+2026-11-27 00:19:11 capture p010_live: rc=0 size=74649600
+[ 6992.811419] sc0710_dma_channels_stop()
+[ 7010.080824] sc0710_dma_channels_resize()
+[ 7010.082006] sc0710[0] channel 0 resized for framesize 15552000
+[ 7025.110914] sc0710_dma_channels_stop()
+[ 7030.389826] sc0710[0]: HDR pipe → sw-tonemap (YUYV)
+[ 7030.402499] sc0710_dma_channels_resize()
+[ 7030.403686] sc0710[0] channel 0 resized for framesize 16588800
+[ 7045.427028] sc0710_dma_channels_stop()
+[ 7052.092764] sc0710[0]: HDR pipe → raw (P010)
+[ 7052.111958] sc0710_dma_channels_resize()
+[ 7052.114375] sc0710[0] channel 0 resized for framesize 15552000
+[ 7052.282919] sc0710_dma_channels_stop()
+sc0710[0]
+         irq: delivered 4720, missed 0, completions 4715, status 00000045
+         fmt: 00000000c6c62c12
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 15552000
+  req bytes/s: 933120000 (933 MB/s, P010 @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=2 active_10bit=1 deliver=P010 mode=sdr
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:19:28 P010 live: 60.00 fps, dma thread 48%, stripe kworkers 81% total, system 1.3 cores; YUYV tonemap unchanged
+2026-11-27 00:19:28 audio restarted (P010 build loaded)
+2026-11-27 00:21:52 HDR OBS: start recording test
+2026-11-27 00:22:16 HDR OBS exited
+2026-11-27 00:22:50 HDR OBS record 60s
+2026-11-27 00:22:53 obs pid 191440
+  52.2%  sc0710 dma (183156)
+  29.2%  libobs: graphic (191453)
+  15.2%  v4l2: capture (191473)
+   9.6%  kwin_wayland (2496)
+   7.5%  kworker/u53:7-sc0710_tm (118322)
+   7.5%  kworker/u53:4-sc0710_tm (175763)
+   7.5%  kworker/u53:1-sc0710_tm (190088)
+   7.4%  kworker/u53:2-sc0710_tm (103196)
+   7.4%  kworker/u53:0-sc0710_tm (180)
+   7.2%  kworker/u53:6-sc0710_tm (140852)
+   7.0%  kworker/u53:3-sc0710_tm (103197)
+   4.0%  audio-io: audio (191450)
+kworkers total 73.4% of a core; system busy 1.91 cores of 12
+2026-11-27 00:23:54 obs exited
+00:23:53.608: v4l2-input: /dev/video0: Stopped capture after 3745 frames
+00:23:53.660: Output 'adv_file_output': Total frames output: 3701
+00:23:53.660: Output 'adv_file_output': Total drawn frames: 3713 (3718 attempted)
+00:23:53.660: Output 'adv_file_output': Number of lagged frames due to rendering lag/stalls: 5 (0.1%)
+00:23:53.685: Video stopped, number of skipped frames due to encoding lag: 5/3718 (0.1%)
+2026-11-27 00:25:10 final sanity: build b7bbce2
+2026-11-27 00:25:11 insmod b7bbce2 ok
+2026-11-27 00:25:14 locked
+2026-11-27 00:25:14 perf P010: start
+	Pixel Format      : 'P010' (10-bit Y/UV 4:2:0)
+	Bytes per Line    : 7680
+	Size Image        : 24883200
+	Colorspace        : BT.2020
+	Transfer Function : SMPTE 2084
+	YCbCr/HSV Encoding: BT.2020
+	Quantization      : Limited Range
+  47.8%  sc0710 dma (194817)
+   7.4%  kworker/u53:3-sc0710_tm (103197)
+   7.2%  kworker/u53:7-sc0710_tm (118322)
+   7.2%  kworker/u53:6-sc0710_tm (140852)
+   7.0%  kworker/u53:4-sc0710_tm (175763)
+   7.0%  kworker/u53:2-sc0710_tm (103196)
+   6.8%  kworker/u53:1-sc0710_tm (190088)
+   6.6%  kworker/u53:0-sc0710_tm (180)
+   5.0%  kworker/u52:4-sc0710_tm (103205)
+   4.8%  kworker/u52:0-sc0710_tm (179)
+   4.6%  kworker/u52:7-sc0710_tm (103208)
+   4.6%  kworker/u52:6-sc0710_tm (152800)
+kworkers total 82.0% of a core; system busy 1.24 cores of 12
+2026-11-27 00:25:24 perf P010 fps: 60.00 fps 60.01 fps 60.00 fps 
+[ 7415.135557] sc0710[0]: SOURCE_CHANGE event queued for input mask 0xf
+[ 7415.647976] sc0710[0]: HDR pipe → raw (P010)
+[ 7415.668434] sc0710: Generated status frames from hybrid-optimized data
+[ 7415.668438] sc0710_dma_channels_resize()
+[ 7415.668612] sc0710[0] channel 0 resized for framesize 15552000
+[ 7425.689613] sc0710_dma_channels_stop()
+sc0710[0]
+         irq: delivered 1069, missed 0, completions 1068, status 00000045
+         fmt: 00000000c6c62c12
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 15552000
+  req bytes/s: 933120000 (933 MB/s, P010 @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=2 active_10bit=1 deliver=P010 mode=sdr
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:25:24 perf YUYV: start
+	Pixel Format      : 'YUYV' (YUYV 4:2:2)
+	Bytes per Line    : 7680
+	Size Image        : 16588800
+	Colorspace        : Rec. 709
+	Transfer Function : Default (maps to Rec. 709)
+	YCbCr/HSV Encoding: Rec. 709
+	Quantization      : Limited Range
+  46.2%  sc0710 dma (194817)
+  12.6%  kworker/u52:7-sc0710_tm (103208)
+  12.6%  kworker/u52:5-sc0710_tm (103206)
+  12.6%  kworker/u52:0-sc0710_tm (179)
+  12.4%  kworker/u52:1-sc0710_tm (103202)
+  12.2%  kworker/u52:4-sc0710_tm (103205)
+  12.2%  kworker/u52:3-sc0710_tm (175822)
+  12.0%  kworker/u52:6-sc0710_tm (152800)
+   3.0%  kworker/u53:3-sc0710_tm (103197)
+   2.6%  kworker/u53:7-sc0710_tm (118322)
+   2.6%  kworker/u53:2-sc0710_tm (103196)
+   2.6%  kworker/u53:1-sc0710_tm (190088)
+kworkers total 104.8% of a core; system busy 1.52 cores of 12
+2026-11-27 00:25:34 perf YUYV fps: 60.01 fps 60.02 fps 60.01 fps 
+[ 7415.668612] sc0710[0] channel 0 resized for framesize 15552000
+[ 7425.689613] sc0710_dma_channels_stop()
+[ 7425.763578] sc0710[0]: HDR pipe → sw-tonemap (YUYV)
+[ 7425.776161] sc0710_dma_channels_resize()
+[ 7425.777464] sc0710[0] channel 0 resized for framesize 16588800
+[ 7435.806428] sc0710_dma_channels_stop()
+sc0710[0]
+         irq: delivered 2138, missed 0, completions 2136, status 00000045
+         fmt: 00000000c6c62c12
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 16588800
+  req bytes/s: 995328000 (995 MB/s, YUYV @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=2 active_10bit=1 deliver=YUYV mode=sw-tonemap
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:25:34 capture p010_final: start (P010 x2)
+		VIDIOC_CREATE_BUFS returned -1 (Inappropriate ioctl for device)
+<<<<<
+2026-11-27 00:25:34 capture p010_final: rc=0 size=49766400
+[ 7415.668434] sc0710: Generated status frames from hybrid-optimized data
+[ 7415.668438] sc0710_dma_channels_resize()
+[ 7415.668612] sc0710[0] channel 0 resized for framesize 15552000
+[ 7425.689613] sc0710_dma_channels_stop()
+[ 7425.763578] sc0710[0]: HDR pipe → sw-tonemap (YUYV)
+[ 7425.776161] sc0710_dma_channels_resize()
+[ 7425.777464] sc0710[0] channel 0 resized for framesize 16588800
+[ 7435.806428] sc0710_dma_channels_stop()
+[ 7435.881067] sc0710[0]: HDR pipe → raw (P010)
+[ 7435.894378] sc0710_dma_channels_resize()
+[ 7435.895827] sc0710[0] channel 0 resized for framesize 15552000
+[ 7436.022892] sc0710_dma_channels_stop()
+sc0710[0]
+         irq: delivered 2149, missed 0, completions 2146, status 00000045
+         fmt: 00000000c6c62c12
+        HDMI: 3840x2160p60 -- 3840x2160p (4400x2250)
+   framesize: 15552000
+  req bytes/s: 933120000 (933 MB/s, P010 @ 60.00 fps)
+ colorimetry: BT_2020
+  colorspace: UNDEFINED
+        eotf: HDR-PQ
+  color_deep: prefer=2 active_10bit=1 deliver=P010 mode=sdr
+     procamp: brightness  128
+     procamp: contrast    128
+2026-11-27 00:25:46 rmmod test build ok
+2026-11-27 00:25:47 modprobe DKMS ok
+2026-11-27 00:25:51 params identical to original
+2026-11-27 00:26:07 restored: DKMS culvert-perf, audio, system OBS
+2026-11-27 00:26:38 switch test: OBS closed
+2026-11-27 00:26:55 switch test done; system OBS relaunched
