@@ -286,11 +286,21 @@ void sc0710_yuyv8_sw_tonemap(u8 *yuyv, u32 w, u32 h)
 	int white = sc0710_tm_clamp_int(tm_yuyv_white, 180, 235);
 	int uscale = (chroma * u_pct * 256) / 10000;
 	int vscale = (chroma * v_pct * 256) / 10000;
+	u8 ylut[256];
+	int k;
 
 	if (!yuyv || w < 2 || !h)
 		return;
 	if (black > white)
 		black = white;
+
+	/* The luma map depends only on the 8-bit input code and the knobs, so
+	 * build it once per frame. Running sc0710_tm_yuyv_map_y (two 64-bit
+	 * divisions) per sample pinned the DMA service thread at ~99% of a
+	 * core at 1080p60, starving audio on the same thread. */
+	for (k = 0; k < 256; k++)
+		ylut[k] = sc0710_tm_yuyv_map_y(k, target, paper, gain, black,
+					       white, pq_bias, oetf);
 
 	n = (size_t)w * h * 2;
 	for (i = 0; i + 3 < n; i += 4) {
@@ -298,11 +308,8 @@ void sc0710_yuyv8_sw_tonemap(u8 *yuyv, u32 w, u32 h)
 		int v = yuyv[i + 3];
 		int uo, vo;
 
-		yuyv[i] = sc0710_tm_yuyv_map_y(yuyv[i], target, paper, gain,
-					       black, white, pq_bias, oetf);
-		yuyv[i + 2] = sc0710_tm_yuyv_map_y(yuyv[i + 2], target, paper,
-						   gain, black, white, pq_bias,
-						   oetf);
+		yuyv[i] = ylut[yuyv[i]];
+		yuyv[i + 2] = ylut[yuyv[i + 2]];
 		uo = 128 + (((u - 128) * uscale) >> 8);
 		vo = 128 + (((v - 128) * vscale) >> 8);
 		if (uo < 0)
